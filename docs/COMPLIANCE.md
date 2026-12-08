@@ -144,6 +144,7 @@ C:\Users\<用户名> | AppData | <本机用户名>
 | 删除 pip 生成的入口脚本（内嵌本机路径） | `src/rdkit/bin/f2py.exe`、`src/rdkit/bin/numpy-config.exe` |
 | 清除 Python 字节码缓存（其中记录了编译时本机路径） | 全部 `__pycache__/` |
 | Ketcher 3.21.0-rc.1 → 3.21.0（官方 release 构建，32/32 字节一致） | `src/assets/`（Ketcher 文件）、`src/index.js`（包装页改名引用） |
+| 声明 cordis 服务依赖 `inject: ['webServer','tools']`，修复启动时序竞态导致的“行 active 但路由未注册”问题 | `src/index.js` |
 | 为关键代码补充注释 | `src/index.js`、`src/client.js`、`src/bridge.py`、三个包装页 |
 | 审计记录 | `docs/COMPLIANCE.md`（本文件） |
 
@@ -154,6 +155,25 @@ C:\Users\<用户名> | AppData | <本机用户名>
 ---
 
 ## 5. 遗留风险与建议
+
+### 5.1 已修复：启动竞态（2026-12-08）
+
+现象：DSH 重启后插件行显示「启用/active」，但 `/chem-draw/*` 路由全部 404、
+`chem_draw` 工具未注册；停用再启用插件即恢复。
+
+根因：插件 `apply()` 里用 `ctx.get('webServer')` 一次性读取服务。Cordis 的
+`ctx.get` 是 strict 读取——只有提供该服务的 fiber 已进入 active 状态时才返回
+服务，否则返回 `undefined`；启动过程中 Web 服务器 fiber 尚未就绪时，插件代码
+走到 `if (webServer !== undefined)` 分支就静默跳过路由注册，而 `apply()` 本身
+正常返回，于是行显示 active 却没有路由。是否触发取决于启动时序，因此是随机
+复现。
+
+修复：为插件声明 cordis 依赖 `export const inject = ['webServer', 'tools']`。
+Cordis 会等两个服务都可用后才执行 `apply()`，服务晚到会自动重试，服务重载会
+自动重新应用（`ctx.effect` 已保证注册可清理）。此修复同时惠及从本仓库安装的
+所有用户。
+
+### 5.2 遗留风险
 
 | 风险 | 说明 | 建议 |
 | --- | --- | --- |

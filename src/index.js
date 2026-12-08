@@ -944,3 +944,14 @@ export function apply(ctx) {
     ctx.effect(() => disposeTool);
   }
 }
+
+/**
+ * Cordis dependency declaration.
+ *
+ * `apply()` is deferred until both services are actually active and re-runs if
+ * they reload. Without this, `ctx.get('webServer')` is a strict read that can
+ * return undefined during boot while the web server fiber is still starting;
+ * the old code then silently skipped route registration and the plugin stayed
+ * "active" with no routes — see docs/COMPLIANCE.md (启动竞态修复).
+ */
+export const inject = ['webServer', 'tools'];
