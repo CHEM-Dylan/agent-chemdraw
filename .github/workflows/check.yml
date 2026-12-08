@@ -1,0 +1,43 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Syntax checks
+        shell: pwsh
+        run: |
+          node --check src/index.js
+          node --check src/client.js
+          python -m py_compile src/bridge.py
+
+      - name: Secret scan (own source)
+        shell: pwsh
+        run: |
+          $hits = Select-String -Path src/index.js,src/client.js,src/bridge.py,src/popup.ps1,src/assets/board.html,src/assets/agent-popup.html,src/assets/3d.html `
+            -Pattern 'sk-[A-Za-z0-9]{10,}|ghp_|github_pat_|AKIA[0-9A-Z]{16}|BEGIN .*PRIVATE KEY'
+          if ($hits) { $hits; exit 1 }
+          Write-Host "secret scan clean"
+
+      - name: License files present
+        shell: pwsh
+        run: |
+          @('LICENSE','THIRD_PARTY_LICENSES.md','SECURITY.md','src/assets/static/js/3Dmol-min.js.LICENSE.txt') | ForEach-Object {
+            if (-not (Test-Path $_)) { Write-Error "missing: $_"; exit 1 }
+          }
+          Write-Host "license files present"
