@@ -1,9 +1,11 @@
 # agent-chemdraw
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![check](https://github.com/CHEM-Dylan/agent-chemdraw/actions/workflows/check.yml/badge.svg)](https://github.com/CHEM-Dylan/agent-chemdraw/actions/workflows/check.yml)
 [![DeepSeek Harness plugin](https://img.shields.io/badge/DeepSeek%20Harness-plugin-0f9d8f)](https://github.com/topics/dsh-plugin)
 [![Ketcher](https://img.shields.io/badge/Ketcher-3.21.0-blue)](https://github.com/epam/ketcher)
 [![RDKit](https://img.shields.io/badge/RDKit-2026.9.1-orange)](https://www.rdkit.org/)
+[![GitHub stars](https://img.shields.io/github/stars/CHEM-Dylan/agent-chemdraw?style=social)](https://github.com/CHEM-Dylan/agent-chemdraw/stargazers)
 
 给 DeepSeek Harness 对话加一块**化学画板**：在独立的系统窗口里用
 [Ketcher](https://github.com/epam/ketcher) 画结构式/反应式，一键把 SMILES
@@ -35,37 +37,45 @@
 | Python 3.12 | 优先使用 DSH 运行时内置的 Python；也可用 `DSH_PYTHON` 指定 |
 | 磁盘 | 约 145 MB（内含 Ketcher 构建与 RDKit wheel） |
 
-## 安装
+## 安装（面向用户）
 
-### 1. 获取仓库
+三步即可，全程不需要会编程。
+
+### 第 1 步：获取插件
 
 ```powershell
 git clone https://github.com/CHEM-Dylan/agent-chemdraw.git
-cd agent-chemdraw
 ```
 
-> 仓库较大（内含运行时资源），首次克隆需要一点时间。
+> 没装 git 的话，在仓库页面点绿色 **Code → Download ZIP** 下载并解压，效果一样。
+> 仓库约 145 MB（内含 Ketcher 编辑器与 RDKit 运行时），首次下载需要一点时间。
 
-### 2. 在 DSH 中安装本地插件
+### 第 2 步：在 DSH 中安装
 
-任选其一：
+打开 DeepSeek Harness → **插件（Plugins）** → **添加插件（Add plugin）** →
+选择刚下载的 `agent-chemdraw` 文件夹。
 
-```text
-# 方式 A：图形界面（推荐）
-DSH → 插件（Plugins） → 添加插件（Add plugin） → 选择 agent-chemdraw 文件夹
+> 或者直接对 DSH 里的助手说：“安装本地插件 `<agent-chemdraw 文件夹的完整路径>`”，
+> 授权后它会自动完成安装。
 
-# 方式 B：交给 Agent 安装（需要该会话具备完整文件权限）
-对 Agent 说：安装本地插件 C:\path\to\agent-chemdraw
-# 等价于调用：plugin_manager install_bundle(target="C:\path\to\agent-chemdraw")
-```
-
-安装后新开一个会话生效。卸载/重装不会残留 RDKit 桥接进程（插件在卸载时会主动结束子进程）。
-
-### 3. 验证
+### 第 3 步：验证
 
 - 输入框工具行出现 **🧪 化学画板** 按钮；
-- 点击后弹出独立画板窗口；
-- 在画板里画一个结构 →「3D 视图」应打开 3D 窗口。
+- 点击后弹出独立画板窗口（Ketcher 编辑器，右上角 About 显示 v3.21.0）；
+- 画一个结构 →「3D 视图」→ 出现可旋转的 3D 模型。
+
+> 安装完成后建议**重启一次 DSH**（或新开一个会话），让助手绘图工具 `chem_draw`
+> 完整生效。
+
+### 常见问题（FAQ）
+
+| 现象 | 处理 |
+| --- | --- |
+| 画板一直显示“正在加载编辑器…” | 到 **设置 → 插件** 把「化学画板」停用再启用一次（v1.4.2 已修复该启动竞态；若仍出现请到 [Issues](https://github.com/CHEM-Dylan/agent-chemdraw/issues) 报告） |
+| 「3D 视图」提示 RDKit 不可用 | 确认 DSH 自带的 Python 运行时完好；或设置环境变量 `DSH_PYTHON` 指向可用的 python.exe 后重启 DSH |
+| 没有弹出独立窗口 | 需要 Windows 10/11 + [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；Linux/macOS 只能使用应用内窗口 |
+| 想卸载 | 插件页删除即可；用户数据在 `~/.dsh/chem-draw/` 与 `C:\Users\Public\chem-draw\`，可一并手动清理 |
+| 遇到 Bug 或想提需求 | 到 [Issues](https://github.com/CHEM-Dylan/agent-chemdraw/issues) 提交，安全相关问题按 [SECURITY.md](SECURITY.md) 私下报告 |
 
 ## 使用
 
@@ -82,9 +92,11 @@ agent-chemdraw/
 ├─ .gitignore                 # 密钥/依赖/构建产物/IDE/本地配置（最先提交）
 ├─ LICENSE                    # 本项目 MIT 许可证全文
 ├─ THIRD_PARTY_LICENSES.md    # Ketcher、RDKit 等第三方归属与完整许可证
-├─ SECURITY.md               # 漏洞报告方式与安全模型
+├─ SECURITY.md                # 漏洞报告方式与安全模型
+├─ CONTRIBUTING.md            # 贡献指南（Issue / PR / 自检 / 第三方升级）
 ├─ README.md
-├─ package.json              # DSH bundle 清单（入口指向 src/）
+├─ package.json               # DSH bundle 清单（入口指向 src/）
+├─ .github/                   # Issue/PR 模板与 CI（语法 + 敏感信息检查）
 ├─ docs/
 │  └─ COMPLIANCE.md          # 开源前审计记录（敏感信息、第三方、变更）
 └─ src/
@@ -173,6 +185,12 @@ gh repo edit CHEM-Dylan/agent-chemdraw `
   --add-topic ketcher `
   --add-topic rdkit
 ```
+
+## 社区与贡献
+
+欢迎反馈与共建：Bug 与需求请提 [Issues](https://github.com/CHEM-Dylan/agent-chemdraw/issues)，
+安全相关问题按 [SECURITY.md](SECURITY.md) 私下报告，代码贡献见
+[CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 许可证
 
