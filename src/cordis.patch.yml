@@ -1,0 +1,4 @@
+- insert:
+    - id: chem-draw
+      name: 'agent-chemdraw'
+      config: {}

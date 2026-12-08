@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Chemical drawing board",
+    "description": "Draw molecules and reaction mechanisms with the open-source Ketcher editor, share or load SMILES with the assistant, and convert structures into rotatable 3D models with the open-source RDKit engine."
+  }
+}

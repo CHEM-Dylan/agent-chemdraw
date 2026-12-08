@@ -1,0 +1,71 @@
+# ===========================================================================
+# agent-chemdraw .gitignore
+#
+# 目标：密钥与环境配置、依赖目录、构建产物、IDE / 系统文件、本地运行态
+# 一律不进版本库。插件运行所需的 Ketcher 静态构建、RDKit wheel 与
+# WebView2 托管程序集是“随包分发的运行时资源”，故不在此忽略。
+# ===========================================================================
+
+# --- 1. 密钥与环境配置 -----------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+secrets.*
+secret.*
+*.secret
+credentials.*
+.credentials*
+auth.json
+token.json
+*.token
+
+# --- 2. 依赖目录 -----------------------------------------------------------
+node_modules/
+vendor/
+.pnpm-store/
+.yarn/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# --- 3. 构建产物 -----------------------------------------------------------
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+*.map
+*.tgz
+*.zip
+
+# --- 4. IDE 与系统文件 -----------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# --- 5. 本地运行态 / 日志 --------------------------------------------------
+*.log
+chem-draw/
+wv2-data/
+boards.json
+attachments/
+sessions/
+profiles/
+
+# --- 6. 打包检查 -----------------------------------------------------------
+# npm pack / dsh 安装产生的临时文件
+*.orig
+*.rej
+npm-debug.log*
+pnpm-debug.log*

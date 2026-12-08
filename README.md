@@ -1,2 +1,189 @@
 # agent-chemdraw
-DSH 化学画板插件：在对话侧集成 Ketcher，支持 SMILES/图片上传、模型打开画板绘制并回读结构、RDKit 3D 分子生成、大分子绘制模式与中英文界面切换。基于 Ketcher（Apache 3.21.0）与 RDKit（BSD-3-Clause），保留第三方版权与修改声明。
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![DeepSeek Harness plugin](https://img.shields.io/badge/DeepSeek%20Harness-plugin-0f9d8f)](https://github.com/topics/dsh-plugin)
+[![Ketcher](https://img.shields.io/badge/Ketcher-3.21.0-blue)](https://github.com/epam/ketcher)
+[![RDKit](https://img.shields.io/badge/RDKit-2026.9.1-orange)](https://www.rdkit.org/)
+
+给 DeepSeek Harness 对话加一块**化学画板**：在独立的系统窗口里用
+[Ketcher](https://github.com/epam/ketcher) 画结构式/反应式，一键把 SMILES
+送进对话，或用 [RDKit](https://www.rdkit.org/) 把 2D 结构转成可旋转的 3D 模型。
+
+- 插件类型：DSH bundle（Host + Client）
+- 平台：Windows 10/11（系统窗口基于 PowerShell + WinForms + WebView2）
+- 许可证：MIT（第三方组件见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)）
+- 仓库话题：`dsh-plugin`
+
+## 功能
+
+| 能力 | 说明 |
+| --- | --- |
+| 独立画板窗口 | 原生系统窗口（最小化/最大化/关闭），不挤占对话布局 |
+| Ketcher 编辑器 | SMILES / Molfile / 反应式，中文界面默认开启 |
+| 发送到对话 | 把当前结构的 SMILES 写入输入框（失败时自动复制到剪贴板） |
+| 复制图片 | 直接把结构图以 PNG 放进剪贴板 |
+| RDKit 3D | 2D → 3D 嵌入 + MMFF/UFF 优化，3Dmol.js 渲染，球棍/空间填充切换 |
+| 保存画板 | 画板快照保存在 `~/.dsh/chem-draw/boards.json`，所有窗口共享 |
+| 模型工具 `chem_draw` | 助手可主动绘图：`chem_draw("c1ccccc1")`，自动弹出画板 |
+
+## 环境要求
+
+| 依赖 | 说明 |
+| --- | --- |
+| DeepSeek Harness | 桌面版（Web UI 亦可，但系统窗口功能需要本机 Windows） |
+| Windows 10/11 | 需要 WebView2 Evergreen Runtime（Win11 与新版 Win10 默认自带） |
+| Python 3.12 | 优先使用 DSH 运行时内置的 Python；也可用 `DSH_PYTHON` 指定 |
+| 磁盘 | 约 145 MB（内含 Ketcher 构建与 RDKit wheel） |
+
+## 安装
+
+### 1. 获取仓库
+
+```powershell
+git clone https://github.com/CHEM-Dylan/agent-chemdraw.git
+cd agent-chemdraw
+```
+
+> 仓库较大（内含运行时资源），首次克隆需要一点时间。
+
+### 2. 在 DSH 中安装本地插件
+
+任选其一：
+
+```text
+# 方式 A：图形界面（推荐）
+DSH → 插件（Plugins） → 添加插件（Add plugin） → 选择 agent-chemdraw 文件夹
+
+# 方式 B：交给 Agent 安装（需要该会话具备完整文件权限）
+对 Agent 说：安装本地插件 C:\path\to\agent-chemdraw
+# 等价于调用：plugin_manager install_bundle(target="C:\path\to\agent-chemdraw")
+```
+
+安装后新开一个会话生效。卸载/重装不会残留 RDKit 桥接进程（插件在卸载时会主动结束子进程）。
+
+### 3. 验证
+
+- 输入框工具行出现 **🧪 化学画板** 按钮；
+- 点击后弹出独立画板窗口；
+- 在画板里画一个结构 →「3D 视图」应打开 3D 窗口。
+
+## 使用
+
+1. **手动画板**：点输入框左侧的 🧪，画完点「发送到对话」，SMILES 会写进输入框。
+2. **让助手画**：直接说“帮我画一个阿司匹林”，助手会调用 `chem_draw`，
+   画板窗口自动弹出并载入结构。
+3. **3D 模型**：在画板点「3D 视图」，或在助手绘制的结构窗口点「3D 视图」。
+4. **保存/复用**：工具栏「保存画板」，下次从「— 已保存画板 —」下拉框打开。
+
+## 项目结构
+
+```text
+agent-chemdraw/
+├─ .gitignore                 # 密钥/依赖/构建产物/IDE/本地配置（最先提交）
+├─ LICENSE                    # 本项目 MIT 许可证全文
+├─ THIRD_PARTY_LICENSES.md    # Ketcher、RDKit 等第三方归属与完整许可证
+├─ SECURITY.md               # 漏洞报告方式与安全模型
+├─ README.md
+├─ package.json              # DSH bundle 清单（入口指向 src/）
+├─ docs/
+│  └─ COMPLIANCE.md          # 开源前审计记录（敏感信息、第三方、变更）
+└─ src/
+   ├─ index.js               # Host：静态服务、路由、RDKit 桥、chem_draw 工具
+   ├─ client.js              # Client：输入框入口、浮动窗口、3D/画板 UI
+   ├─ bridge.py              # RDKit 2D→3D 常驻桥（JSON lines over stdio）
+   ├─ popup.ps1              # WinForms + WebView2 系统窗口启动器
+   ├─ cordis.patch.yml       # bundle 安装补丁
+   ├─ icon.svg / locale/     # 图标与中英文案
+   ├─ assets/                # Ketcher 3.21.0 官方构建 + 包装页 + 3Dmol/jQuery
+   ├─ rdkit/                 # RDKit 2026.9.1 wheel（含 numpy、Pillow）
+   └─ wv2/                   # WebView2 托管程序集（Microsoft 可再分发）
+```
+
+`src/index.js` 通过自身所在目录解析 `assets/`、`rdkit/`、`bridge.py`、`popup.ps1`，
+因此移动/改名时请保持相对布局。
+
+## 第三方组件与合规
+
+完整的版权声明与许可证全文见 **[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)**，
+本次开源前的检查记录见 **[docs/COMPLIANCE.md](docs/COMPLIANCE.md)**。摘要：
+
+| 组件 | 版本 | 许可证 | 修改状态 |
+| --- | --- | --- | --- |
+| Ketcher | 3.21.0 | Apache-2.0 | 官方 release 构建原样引入（32/32 文件逐字节一致）；适配代码在外部包装页 |
+| RDKit | 2026.9.1 | BSD-3-Clause | 未修改（wheel `RECORD` 逐文件校验 950/950 通过） |
+| NumPy | 2.5.4 | BSD-3-Clause | 未修改 |
+| Pillow | 13.0.0 | MIT-CMU | 未修改 |
+| 3Dmol.js | 随包构建 | BSD-3-Clause | 未修改 |
+| jQuery | 3.7.1 | MIT | 未修改 |
+| WebView2 | 1.0.4314.35 | Microsoft 再分发许可 | 未修改 |
+
+合规结论：
+
+- 原插件**没有**项目级 `LICENSE`、`THIRD_PARTY_LICENSES` 或 `SECURITY`；只有在 RDKit
+  wheel 内部自带的上游许可证文件。本仓库已补齐。
+- Ketcher 构建内没有单独的 LICENSE 文件（npm 包只带 `package.json` 的 license 字段），
+  本仓库已按 Apache-2.0 收录全文与 NOTICE。
+- 3Dmol.js 原本缺少其 `LICENSE.txt` 引用文件，已补回
+  `src/assets/static/js/3Dmol-min.js.LICENSE.txt`。
+- Ketcher 构建未发现被注入插件代码的痕迹（构建内不含 `chem-draw` / 画板相关字符串）；
+  自 3.21.0 起，仓库内 32 个 Ketcher 文件与官方 release 资产
+  `ketcher-standalone-3.21.0.zip`（SHA-256 见 `docs/COMPLIANCE.md`）**逐一比对一致**，
+  已由“结构性核查”升级为“字节级校验”。
+
+## 安全
+
+- 插件不读取、不存储、不上传任何 API Key、Cookie 或凭据；唯一持久化数据是用户主动
+  保存的画板 JSON。
+- 所有 `/chem-draw/*` 路由都注册在 DSH 本地 Web 服务上，请求体有大小上限，静态文件
+  路径做了归一化并限制在 `assets/` 内。
+- 已知边界（如 `C:\Users\Public\chem-draw` 为多用户可写目录）与漏洞报告方式见
+  **[SECURITY.md](SECURITY.md)**。
+
+## 开发与自检
+
+```powershell
+# JavaScript 语法检查（node 来自 DSH 运行时）
+node --check src/index.js
+node --check src/client.js
+
+# Python 语法检查
+python -m py_compile src/bridge.py
+
+# 敏感信息复扫（应无命中）
+Select-String -Path src/*.js,src/*.py,src/*.ps1,src/assets/*.html `
+  -Pattern 'sk-[A-Za-z0-9]{10,}|api[_-]?key|password|BEGIN .*PRIVATE KEY|ghp_'
+```
+
+替换 Ketcher 版本时：从 [epam/ketcher releases](https://github.com/epam/ketcher/releases)
+下载对应版本的 `ketcher-standalone-<version>.zip`，用它覆盖 `src/assets/` 下的
+Ketcher 文件（先删除旧的 `index.html`、`asset-manifest.json`、`static/` 等），
+保留插件自有文件 `board.html` / `agent-popup.html` / `3d.html`、`jquery.min.js`、
+`3Dmol-min.js` 及其许可证文件，并更新 README/THIRD_PARTY/COMPLIANCE 中的版本号与
+校验记录（对比官方 zip 内每个文件的 SHA-256）。
+
+## 仓库话题
+
+建议在 GitHub 仓库设置中添加：
+
+```powershell
+gh repo edit CHEM-Dylan/agent-chemdraw `
+  --add-topic dsh-plugin `
+  --add-topic deepseek-harness `
+  --add-topic chemistry `
+  --add-topic ketcher `
+  --add-topic rdkit
+```
+
+## 许可证
+
+本项目代码以 **MIT** 发布，见 [LICENSE](LICENSE)。
+Ketcher（Apache-2.0）、RDKit（BSD-3-Clause）及其他第三方组件仍归其各自权利人所有，
+再分发时请保留 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 与
+`src/assets/static/js/*.LICENSE.txt`。
+
+## 致谢
+
+- [EPAM Ketcher](https://github.com/epam/ketcher) — 结构编辑器
+- [RDKit](https://www.rdkit.org/) — 化学信息学与 3D 构象生成
+- [3Dmol.js](https://github.com/3dmol/3Dmol.js) — 3D 渲染
+- [DeepSeek Harness](https://github.com/deepseek-ai) — 插件运行时

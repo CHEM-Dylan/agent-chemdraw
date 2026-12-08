@@ -19,3 +19,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+The MIT license above covers agent-chemdraw's own code (src/index.js,
+src/client.js, src/bridge.py, src/popup.ps1 and the wrapper pages). Bundled
+third-party components remain under their own licenses; see
+THIRD_PARTY_LICENSES.md.

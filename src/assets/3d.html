@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 模型</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; background: #ffffff; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #f4f6f8; border-bottom: 1px solid #d9dee3; flex: 0 0 auto; }
+  .bar .title { font-size: 13px; font-weight: 600; color: #1f2733; flex: 0 0 auto; }
+  .bar .status { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #5b6672; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar button { border: 1px solid #c3ccd4; background: #ffffff; color: #1f2733; border-radius: 6px; padding: 4px 10px; font-size: 12px; line-height: 18px; cursor: pointer; }
+  .bar button:hover { border-color: #0f9d8f; color: #0f9d8f; }
+  .bar button.active { background: #0f9d8f; border-color: #0f9d8f; color: #ffffff; }
+  #viewer { flex: 1 1 auto; min-height: 0; position: relative; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span class="title">🧊 3D 模型</span>
+    <span class="status" id="status">正在加载渲染器…</span>
+    <button id="ball" class="active" title="球棍模型">球棍</button>
+    <button id="spacefill" title="空间填充模型">空间填充</button>
+  </div>
+  <div id="viewer"></div>
+  <script src="/chem-draw/static/js/jquery.min.js"></script>
+  <script src="/chem-draw/static/js/3Dmol-min.js"></script>
+  <script>
+    /*
+     * 3D viewer page (served at /chem-draw/3d.html).
+     *
+     * Renders a molblock with 3Dmol.js. The model arrives either by short id
+     * (?id=, fetched from /chem-draw/molfile so large molfiles never hit the
+     * URL length limit) or by postMessage from the in-app parent window.
+     * Protocol: child -> parent {type:'chem3d-ready'}; parent -> child
+     * {type:'chem3d', molfile, style}.
+     */
+    (function () {
+      var viewer = null;
+      var molfile = '';
+      var style = 'ball';
+      var statusEl = document.getElementById('status');
+      var params = new URLSearchParams(location.search);
+      var molId = params.get('id') || '';
+      molfile = params.get('mol') || '';
+
+      // Large molfiles travel by short id (the URL itself stays small and
+      // never hits the HTTP header-size limit).
+      if (molId && !molfile) {
+        fetch('/chem-draw/molfile?id=' + encodeURIComponent(molId))
+          .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+          .then(function (text) {
+            molfile = text;
+            if (window.$3Dmol) renderModel();
+          })
+          .catch(function (err) {
+            show('模型加载失败：' + (err && err.message ? err.message : '未知错误'));
+          });
+      }
+
+      function show(txt) { if (statusEl) statusEl.textContent = txt; }
+
+      function renderModel() {
+        if (!window.$3Dmol) { show('3D 渲染器加载失败'); return; }
+        if (!molfile) { show('没有可显示的模型'); return; }
+        try {
+          if (!viewer) {
+            viewer = $3Dmol.createViewer(document.getElementById('viewer'), {
+              backgroundColor: 'white',
+              antialias: true,
+            });
+          }
+          viewer.removeAllModels();
+          viewer.addModel(molfile, 'mol');
+          if (style === 'spacefill') {
+            // CPK space-filling: van der Waals spheres.
+            viewer.setStyle({}, { sphere: { colorscheme: 'Jmol' } });
+          } else {
+            // Ball-and-stick.
+            viewer.setStyle({}, {
+              stick: { radius: 0.15, colorscheme: 'Jmol' },
+              sphere: { scale: 0.28, colorscheme: 'Jmol' },
+            });
+          }
+          viewer.zoomTo();
+          viewer.render();
+          show(style === 'spacefill' ? '空间填充模型' : '球棍模型');
+        } catch (err) {
+          show('渲染失败：' + (err && err.message ? err.message : '未知错误'));
+        }
+      }
+
+      function setStyle(next) {
+        style = next;
+        document.getElementById('ball').className = style === 'ball' ? 'active' : '';
+        document.getElementById('spacefill').className = style === 'spacefill' ? 'active' : '';
+        renderModel();
+      }
+
+      document.getElementById('ball').addEventListener('click', function () { setStyle('ball'); });
+      document.getElementById('spacefill').addEventListener('click', function () { setStyle('spacefill'); });
+
+      // Also accept models pushed from an embedding parent window (in-app
+      // fallback use).
+      window.addEventListener('message', function (ev) {
+        var d = ev.data;
+        if (d && d.type === 'chem3d' && typeof d.molfile === 'string' && d.molfile) {
+          molfile = d.molfile;
+          setStyle(d.style === 'spacefill' ? 'spacefill' : 'ball');
+        }
+      });
+
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'chem3d-ready' }, '*');
+      }
+
+      // 3Dmol loads synchronously via the script tags above; retry briefly in
+      // case the library or the short-id molfile fetch is still pending.
+      var attempts = 0;
+      (function boot() {
+        attempts += 1;
+        if (!window.$3Dmol) {
+          if (attempts < 80) { setTimeout(boot, 250); } else { show('3D 渲染器加载失败'); }
+          return;
+        }
+        if (!molfile) {
+          if (attempts < 80) { setTimeout(boot, 250); } else { show('没有可显示的模型'); }
+          return;
+        }
+        renderModel();
+      })();
+    })();
+  </script>
+</body>
+</html>
