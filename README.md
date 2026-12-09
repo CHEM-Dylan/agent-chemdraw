@@ -106,7 +106,7 @@ agent-chemdraw/
    ├─ popup.ps1              # WinForms + WebView2 系统窗口启动器
    ├─ cordis.patch.yml       # bundle 安装补丁
    ├─ icon.svg / locale/     # 图标与中英文案
-   ├─ assets/                # Ketcher 3.21.0 官方构建 + 包装页 + 3Dmol/jQuery
+   ├─ assets/                # Ketcher 3.21.0 多语言构建（zh-CN 中文界面）+ 包装页 + 3Dmol/jQuery
    ├─ rdkit/                 # RDKit 2026.9.1 wheel（含 numpy、Pillow）
    └─ wv2/                   # WebView2 托管程序集（Microsoft 可再分发）
 ```
@@ -121,7 +121,7 @@ agent-chemdraw/
 
 | 组件 | 版本 | 许可证 | 修改状态 |
 | --- | --- | --- | --- |
-| Ketcher | 3.21.0 | Apache-2.0 | 官方 release 构建原样引入（32/32 文件逐字节一致）；适配代码在外部包装页 |
+| Ketcher | 3.21.0 | Apache-2.0 | 源码构建（多语言，含 zh-CN 中文界面）；构建期改动已声明（`THIRD_PARTY_LICENSES.md` §1） |
 | RDKit | 2026.9.1 | BSD-3-Clause | 未修改（wheel `RECORD` 逐文件校验 950/950 通过） |
 | NumPy | 2.5.4 | BSD-3-Clause | 未修改 |
 | Pillow | 13.0.0 | MIT-CMU | 未修改 |
@@ -137,10 +137,10 @@ agent-chemdraw/
   本仓库已按 Apache-2.0 收录全文与 NOTICE。
 - 3Dmol.js 原本缺少其 `LICENSE.txt` 引用文件，已补回
   `src/assets/static/js/3Dmol-min.js.LICENSE.txt`。
-- Ketcher 构建未发现被注入插件代码的痕迹（构建内不含 `chem-draw` / 画板相关字符串）；
-  自 3.21.0 起，仓库内 32 个 Ketcher 文件与官方 release 资产
-  `ketcher-standalone-3.21.0.zip`（SHA-256 见 `docs/COMPLIANCE.md`）**逐一比对一致**，
-  已由“结构性核查”升级为“字节级校验”。
+- Ketcher 构建未发现被注入插件代码的痕迹（构建内不含 `chem-draw` / 画板相关字符串）。
+  Ketcher 为**源码构建**：`v3.21.0` 标签 + `KETCHER_MULTI_LANGUAGE_BUILD=true`（含
+  zh-CN 中文界面）+ 一处 init 消息补丁，配方与校验记录见 `docs/COMPLIANCE.md` §3.2，
+  修改声明见 `THIRD_PARTY_LICENSES.md` §1（满足 Apache-2.0 §4(b)）。
 
 ## 安全
 
@@ -166,12 +166,25 @@ Select-String -Path src/*.js,src/*.py,src/*.ps1,src/assets/*.html `
   -Pattern 'sk-[A-Za-z0-9]{10,}|api[_-]?key|password|BEGIN .*PRIVATE KEY|ghp_'
 ```
 
-替换 Ketcher 版本时：从 [epam/ketcher releases](https://github.com/epam/ketcher/releases)
-下载对应版本的 `ketcher-standalone-<version>.zip`，用它覆盖 `src/assets/` 下的
-Ketcher 文件（先删除旧的 `index.html`、`asset-manifest.json`、`static/` 等），
-保留插件自有文件 `board.html` / `agent-popup.html` / `3d.html`、`jquery.min.js`、
-`3Dmol-min.js` 及其许可证文件，并更新 README/THIRD_PARTY/COMPLIANCE 中的版本号与
-校验记录（对比官方 zip 内每个文件的 SHA-256）。
+替换/重建 Ketcher 时（保持中文界面），按以下配方从源码构建：
+
+```powershell
+# 1. 获取源码（tag 替换为需要的版本）
+#    https://codeload.github.com/epam/ketcher/tar.gz/refs/tags/v3.21.0
+#    用 Python tarfile 解压（Windows 自带 tar 会丢失含 Unicode 文件名的文件）
+# 2. 安装依赖（Node ≥ 24.20、npm 11；镜像源可选）
+npm install
+# 3. 补丁：demo/src/App.tsx 的 onInit 中向父窗口发送 {eventType:'init'} 消息
+#    （与旧版行为一致；不补则包装页靠每秒轮询加载，功能不变）
+# 4. 构建 demo（多语言 + 相对路径）
+$env:KETCHER_MULTI_LANGUAGE_BUILD='true'; $env:PUBLIC_URL='.'; $env:GENERATE_SOURCEMAP='false'
+npm run build:demo
+```
+
+用 `demo/build/` 覆盖 `src/assets/` 下的 Ketcher 文件，保留插件自有文件
+`board.html` / `agent-popup.html` / `3d.html`、`jquery.min.js`、`3Dmol-min.js`
+及其许可证文件；同步更新 README/THIRD_PARTY/COMPLIANCE 的版本号、源码包 SHA-256
+与修改声明。
 
 ## 仓库话题
 

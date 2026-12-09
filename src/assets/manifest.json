@@ -1,6 +1,6 @@
 {
   "short_name": "Ketcher",
-  "name": "Ketcher",
+  "name": "Ketcher Demo App",
   "icons": [
     {
       "src": "favicon.ico",
@@ -9,7 +9,6 @@
     }
   ],
   "start_url": ".",
-  "display": "standalone",
   "theme_color": "#000000",
   "background_color": "#ffffff"
 }

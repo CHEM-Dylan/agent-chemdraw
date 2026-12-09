@@ -8,7 +8,7 @@ agent-chemdraw 自身以 MIT 许可证发布（见 `LICENSE`）。本文件给�
 
 | 组件 | 版本 | 许可证 | 版权归属 | 仓库内位置 | 是否修改 |
 |---|---|---|---|---|---|
-| Ketcher（standalone 构建） | 3.21.0 | Apache-2.0 | Copyright (C) 2018 EPAM Systems | `src/assets/` | 未修改：与官方 release 产物逐字节一致（32/32 文件） |
+| Ketcher（demo 应用，源码构建） | 3.21.0 | Apache-2.0 | Copyright (C) 2018 EPAM Systems | `src/assets/` | 有修改：开启多语言构建标志 + 补 init 消息（见 §1 修改声明） |
 | RDKit（Python wheel） | 2026.9.1 | BSD-3-Clause | Rational Discovery LLC, Greg Landrum, and others | `src/rdkit/` | 未修改（RECORD 校验 950/950 通过） |
 | rdkit-pypi wheel 打包 | 2026.9.1 | MIT | Copyright (c) 2022 Christopher Kuenneth | `src/rdkit/rdkit-2026.9.1.dist-info/` | 未修改 |
 | NumPy | 2.5.4 | BSD-3-Clause | Copyright (c) 2005-2026, NumPy Developers | `src/rdkit/numpy/` | 未修改 |
@@ -16,17 +16,18 @@ agent-chemdraw 自身以 MIT 许可证发布（见 `LICENSE`）。本文件给�
 | 3Dmol.js | 随包构建 | BSD-3-Clause | Copyright (c) 2014, University of Pittsburgh and contributors | `src/assets/static/js/3Dmol-min.js` | 未修改 |
 | jQuery | 3.7.1 | MIT | OpenJS Foundation and other contributors | `src/assets/static/js/jquery.min.js` | 未修改 |
 | Microsoft Edge WebView2 | 1.0.4314.35 | Microsoft 再分发许可 | Copyright (c) Microsoft Corporation | `src/wv2/` | 未修改 |
-| Miew（Ketcher 构建内含） | 0.11.1 | MIT | Copyright (c) 2015-2025 EPAM Systems, Inc. | `src/assets/static/js/127.79e62b30.chunk.js` | 未修改 |
+| Miew（Ketcher 构建内含） | 0.11.1 | MIT | Copyright (c) 2015-2025 EPAM Systems, Inc. | `src/assets/static/js/66.fb525765.chunk.js` | 未修改 |
 | Three.js（Miew/Ketcher 内含） | 构建内含 | MIT | Copyright 2010-2023 Three.js Authors | 同上 | 未修改 |
-| Indigo（Ketcher 构建内含） | 1.49.0 | Apache-2.0 | Copyright (C) EPAM Systems | `src/assets/static/js/874.c98c2866.chunk.js` | 未修改 |
-| Lodash / React / crc32.js（Ketcher 构建内含） | 构建内含 | MIT / MIT / Apache-2.0 | 见 `main.63a73984.js.LICENSE.txt` | `src/assets/static/js/` | 未修改 |
+| Indigo（Ketcher 构建内含） | 1.49.0 | Apache-2.0 | Copyright (C) EPAM Systems | 内联于 `src/assets/static/js/main.d0b7f1af.js` | 未修改 |
+| Lodash / React / crc32.js（Ketcher 构建内含） | 构建内含 | MIT / MIT / Apache-2.0 | 见 `main.d0b7f1af.js.LICENSE.txt` | `src/assets/static/js/` | 未修改 |
 
-> 说明：Ketcher 静态构建是 EPAM 发布的 v3.21.0 官方生产构建（release 资产
-> `ketcher-standalone-3.21.0.zip`，SHA-256 `215F5AC6…5E3C73C`，完整值见
-> `docs/COMPLIANCE.md`；内嵌 Indigo 1.49.0 引擎与下述依赖）。构建入口
-> `src/assets/index.html` 标注版本 `Ketcher v3.21.0`，构建时间
-> `2026-11-18T09:15:04`。插件没有改动该构建；所有 UI 定制都在同目录的
-> `board.html` / `agent-popup.html` / `3d.html` 包装页中，通过 Ketcher 公开 JS API 完成。
+> 说明：仓库内的 Ketcher 静态应用**由源码构建**，而非官方 release 产物：源码取自
+> [epam/ketcher](https://github.com/epam/ketcher) 的 `v3.21.0` 标签（源码包 SHA-256
+> `E9903472A017AD284FAEE23020B883409FA44E86FFDE01C91A473184898B4CFB`），以
+> `KETCHER_MULTI_LANGUAGE_BUILD=true` 构建 demo 应用，从而**包含 zh-CN 简体中文
+> 界面**（官方 release 构建只含英文）。构建产物内嵌 Indigo 1.49.0 引擎与下述依赖。
+> 插件的 UI 定制都在同目录的 `board.html` / `agent-popup.html` / `3d.html` 包装页中，
+> 通过 Ketcher 公开 JS API 完成。
 
 ---
 
@@ -34,16 +35,22 @@ agent-chemdraw 自身以 MIT 许可证发布（见 `LICENSE`）。本文件给�
 
 - 项目：Ketcher — web-based chemical structure editor
 - 上游：https://github.com/epam/ketcher
-- 版本：3.21.0（standalone 生产构建，GitHub release 资产 `ketcher-standalone-3.21.0.zip`；内嵌 Indigo 1.49.0）
+- 版本：3.21.0（demo 应用源码构建；内嵌 Indigo 1.49.0）
 - 许可证：Apache License 2.0
 - 版权：Copyright (C) 2018 EPAM Systems
-- 本仓库内路径：`src/assets/`（`index.html`、`static/` 等）
+- 本仓库内路径：`src/assets/`（`index.html`、`static/`、`js/ketcherFunctions.js`）
 
-**修改状态**：未修改。仓库内 32 个 Ketcher 文件与官方 release 资产
-`ketcher-standalone-3.21.0.zip` 解包后的同名文件**逐一比对 SHA-256，全部一致**
-（0 处差异）。插件对其只做“外部包装”：在独立页面中通过 iframe 加载，并调用
-`window.ketcher` 的公开方法（`setMolecule` / `getSmiles` / `getMolfile` /
-`generateImage` / `clear`）。仓库内没有 Ketcher 源码，也没有对构建文件打补丁。
+**修改声明（Apache-2.0 第 4(b) 条）**：本仓库随附的 Ketcher 构建产物不是官方
+release 二进制，而是在 `v3.21.0` 源码基础上做以下两处构建期修改后生成的：
+
+1. 以构建标志 `KETCHER_MULTI_LANGUAGE_BUILD=true` 构建，使构建包含 zh-CN
+   （简体中文）等界面语言——官方 release 构建默认仅英文。
+2. 对 `demo/src/App.tsx` 增加约 8 行补丁：编辑器初始化完成后向嵌入它的父窗口
+   发送 `{eventType:'init'}` 消息（与旧版构建行为一致，供插件包装页即时加载结构；
+   不发送时包装页会自动降级为每秒轮询，功能不受影响）。
+
+除此之外未改动任何 Ketcher 源码。原始源码与本次补丁的完整构建配方记录于
+`docs/COMPLIANCE.md`（§3.2）。
 
 ### 1.1 Ketcher NOTICE（原文）
 
@@ -577,10 +584,10 @@ WebView2 Evergreen Runtime 本身不随本仓库分发，由终端用户的 Wind
 
 Ketcher 的构建产物内嵌了若干前端库。它们的许可证声明由构建过程提取到：
 
-- `src/assets/static/js/main.63a73984.js.LICENSE.txt`
+- `src/assets/static/js/main.d0b7f1af.js.LICENSE.txt`
   （Lodash — MIT；React / React DOM / React Is / Scheduler — MIT；
   crc32.js — Apache-2.0）
-- `src/assets/static/js/127.79e62b30.chunk.js.LICENSE.txt`
+- `src/assets/static/js/66.fb525765.chunk.js.LICENSE.txt`
   （Miew 0.11.1 — MIT，Copyright (c) 2015-2025 EPAM Systems；
   Three.js — MIT，Copyright 2010-2023 Three.js Authors）
 
@@ -592,8 +599,9 @@ Ketcher 的构建产物内嵌了若干前端库。它们的许可证声明由构
 
 1. 再分发本仓库或其构建产物时，请保留 `LICENSE`、本文件以及
    `src/assets/static/js/*.LICENSE.txt`。
-2. 若修改 Ketcher 的构建文件，必须在修改过的文件中放置显著变更说明
-   （Apache-2.0 第 4(b) 条）。当前仓库未修改该构建。
+2. 本仓库对 Ketcher 源码的修改（多语言构建标志、init 消息补丁）已在 §1
+   「修改声明」与 `docs/COMPLIANCE.md` 中显著说明，满足 Apache-2.0 第 4(b) 条。
+   若你在此基础上继续修改，请沿用同样的声明方式。
 3. 若替换 RDKit 版本，请重新生成并保存 `RECORD` 校验结果。
 4. “Ketcher”“RDKit” 等名称是其各自权利人的商标；本项目的名称与描述仅用于
    说明兼容性与来源，不构成商标授权。

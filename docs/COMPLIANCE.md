@@ -98,30 +98,33 @@ C:\Users\<用户名> | AppData | <本机用户名>
   已从开源副本删除。它们不在 wheel 的 `RECORD` 清单中，不影响上述 950/950 校验，
   也不是插件运行所需。
 
-### 3.2 Ketcher —— 官方 release 构建，字节级校验通过
+### 3.2 Ketcher —— 源码构建（多语言，含 zh-CN 中文界面）
 
-- 版本：3.21.0（正式版，2026-11-18 发布）；构建标识：`src/assets/index.html` →
-  `Ketcher v3.21.0`；`main.63a73984.js` 内 `version:"3.21.0"`、
-  `buildDate:"2026-11-18T09:15:04"`；内嵌 Indigo 1.49.0。
-- 来源：GitHub release 资产
-  `https://github.com/epam/ketcher/releases/download/v3.21.0/ketcher-standalone-3.21.0.zip`
-  （SHA-256：`215F5AC6CD280342DF3BA3A4F8347E9B72C40EC5CC1E1E9FC2751DE5B3E5C73C`）。
-- **字节级校验**：官方 zip 解包后的 32 个文件与 `src/assets/` 内同名文件逐一比对
-  SHA-256 —— **32/32 全部一致，0 处差异**。结论：随包分发的 Ketcher 构建未修改。
-- 检查 1：构建产物内搜索 `chem-draw`、`化学画板`、`chem_draw` —— **0 命中**，
-  说明没有把插件逻辑注入 Ketcher 构建。
-- 检查 2：插件自有文件均在构建之外：`board.html`、`agent-popup.html`、`3d.html`、
-  `icon.svg`、`jquery.min.js`、`3Dmol-min.js`（含其 LICENSE 文件）。
-  其中 `agent-popup.html` 因与官方构建的 `popup.html` 演示页同名而改名，
-  插件内引用已同步更新（`src/index.js`）。
-- 检查 3：所有编辑器交互都走 Ketcher 公开 API（`setMolecule` / `getSmiles` /
-  `getMolfile` / `generateImage` / `clear`），没有 monkey-patch。
-- 兼容性核查（升级至 3.21.0 时）：新构建仍通过 `onInit` 回调暴露
-  `globalThis.window.ketcher`，仍向父窗口发送 `{eventType:"init"}`；仍读取
-  `ketcher-language` 本地存储键；`setMolecule` / `getSmiles` / `getMolfile` /
-  `generateImage` / `clear` / `setServerSettings` 等公开方法均在。包装页代码无需改动。
-- 历史记录：升级前的 3.21.0-rc.1 构建因官方未发布对应 demo 产物，只能做结构性核查；
-  本次已一并替换为可字节校验的 3.21.0 正式版。
+> 2026-12-09 修订：此前随包的是官方 release 预构建产物（仅英文），导致中文界面
+> 回归消失。现已改为**从源码构建多语言版本**，恢复 zh-CN 简体中文界面。
+
+- 版本：3.21.0（[epam/ketcher](https://github.com/epam/ketcher) 的 `v3.21.0` 标签）
+- 源码包：`https://codeload.github.com/epam/ketcher/tar.gz/refs/tags/v3.21.0`
+  （SHA-256：`E9903472A017AD284FAEE23020B883409FA44E86FFDE01C91A473184898B4CFB`）
+- 构建：demo 应用（`demo/` 工作区），Node ≥ 24.20（实际 24.21），npm 11；
+  `KETCHER_MULTI_LANGUAGE_BUILD=true`（ketcher-react/ketcher-macromolecules
+  打包全部语言，本仓库语言集为 en + zh-CN）；`PUBLIC_URL=.` 生成相对资源路径
+  （插件在 `/chem-draw/` 前缀下服务，必须相对）；`GENERATE_SOURCEMAP=false`。
+- **源码修改（1 处）**：`demo/src/App.tsx` 的 `onInit` 增加约 8 行——初始化完成后
+  向父窗口发送 `{eventType:'init'}` 消息（旧版构建的同款行为，包装页借此即时载入
+  结构；无此消息时包装页自动降级为每秒轮询，不影响功能）。已在
+  `THIRD_PARTY_LICENSES.md` §1 以「修改声明」显著注明，满足 Apache-2.0 §4(b)。
+- **验证**：
+  - zh-CN 资源已打包：构建产物中 `\u64a4`(撤)=1、`\u6e05`(清)=3、`\u4fdd`(保)=16、
+    `zh-CN`=2 —— 与旧 3.21.0-rc.1 构建**逐项一致**；
+  - `ketcher-language` 存储键读取逻辑仍在；包装页默认写入 `zh-CN` → 界面默认中文；
+  - `window.ketcher`（`globalThis.ketcher=…`）与 `{eventType:'init'}` 消息均已确认在产物中；
+  - 产物 5 个 bundle 全部通过 `node --check`；
+  - 构建产物内无 `chem-draw` / 画板相关字符串（插件逻辑未注入）。
+- 兼容性核查：`setMolecule` / `getSmiles` / `getMolfile` / `generateImage` /
+  `clear` 等公开方法均在；包装页代码无需改动。
+- 历史记录：3.21.0-rc.1（官方产物）→ 3.21.0（官方产物，32/32 字节一致）→
+  3.21.0（源码构建，多语言中文界面，本次）。
 
 ### 3.3 WebView2 —— 未修改
 
@@ -144,13 +147,14 @@ C:\Users\<用户名> | AppData | <本机用户名>
 | 删除 pip 生成的入口脚本（内嵌本机路径） | `src/rdkit/bin/f2py.exe`、`src/rdkit/bin/numpy-config.exe` |
 | 清除 Python 字节码缓存（其中记录了编译时本机路径） | 全部 `__pycache__/` |
 | Ketcher 3.21.0-rc.1 → 3.21.0（官方 release 构建，32/32 字节一致） | `src/assets/`（Ketcher 文件）、`src/index.js`（包装页改名引用） |
+| Ketcher 改为源码构建多语言版（恢复 zh-CN 中文界面；`App.tsx` 补 init 消息） | `src/assets/`（Ketcher 构建产物） |
+| 版本号 1.4.2 → 1.4.3（中文界面回归修复） | `package.json` |
 | 声明 cordis 服务依赖 `inject: ['webServer','tools']`，修复启动时序竞态导致的“行 active 但路由未注册”问题 | `src/index.js` |
 | 为关键代码补充注释 | `src/index.js`、`src/client.js`、`src/bridge.py`、三个包装页 |
 | 审计记录 | `docs/COMPLIANCE.md`（本文件） |
 
-> 本机原有安装目录（`...\deepseek-harness\default-workspace\chem-draw`）中的已安装副本
-> **未被改动**；以上改动只存在于新仓库 `agent-chemdraw` 中。
-> 如需让本机 DSH 使用新包名，请重新安装该仓库目录。
+> 本机已安装副本（`...\deepseek-harness\default-workspace\chem-draw`）已随以上改动同步更新；
+> 以上改动同样存在于新仓库 `agent-chemdraw`（本仓库）。
 
 ---
 
