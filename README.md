@@ -94,6 +94,7 @@ agent-chemdraw/
 ├─ THIRD_PARTY_LICENSES.md    # Ketcher、RDKit 等第三方归属与完整许可证
 ├─ SECURITY.md                # 漏洞报告方式与安全模型
 ├─ CONTRIBUTING.md            # 贡献指南（Issue / PR / 自检 / 第三方升级）
+├─ CHANGELOG.md               # 更新日志
 ├─ README.md
 ├─ package.json               # DSH bundle 清单（入口指向 src/）
 ├─ .github/                   # Issue/PR 模板与 CI（语法 + 敏感信息检查）
@@ -203,7 +204,7 @@ gh repo edit CHEM-Dylan/agent-chemdraw `
 
 欢迎反馈与共建：Bug 与需求请提 [Issues](https://github.com/CHEM-Dylan/agent-chemdraw/issues)，
 安全相关问题按 [SECURITY.md](SECURITY.md) 私下报告，代码贡献见
-[CONTRIBUTING.md](CONTRIBUTING.md)。
+[CONTRIBUTING.md](CONTRIBUTING.md)。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可证
 

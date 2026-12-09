@@ -28,6 +28,7 @@
     <button id="view3d" title="转换为可旋转的 3D 模型">3D 视图</button>
     <button id="copySmiles" title="复制 SMILES 到剪贴板">复制 SMILES</button>
     <button id="copyImage" title="复制结构图片到剪贴板">复制图片</button>
+    <button id="toggleMode" title="在分子模式与大分子模式之间切换">大分子模式</button>
     <button id="saveBoard" title="把当前结构保存到已保存画板">保存画板</button>
     <select id="boards"><option value="">— 已保存画板 —</option></select>
     <button id="openSaved" title="打开选中的已保存画板">打开</button>
@@ -40,18 +41,24 @@
      *
      * Ketcher runs in the #ketcher iframe; this page owns the toolbar and
      * talks to the editor through frame.contentWindow.ketcher (same origin).
-     * Requests that must be handled by the app window (insert into the
-     * composer, open 3D) are POSTed to /chem-draw/native-action, and saved
-     * boards live in the host store at /chem-draw/boards so every window
-     * sees the same list.
+     * Supports both editor modes: molecule (SMILES/Molfile) and macromolecule
+     * (HELM/KET via switchToMacromoleculesMode/setHelm). Requests that must
+     * be handled by the app window (insert into the composer, open 3D) are
+     * POSTed to /chem-draw/native-action, and saved boards live in the host
+     * store at /chem-draw/boards so every window sees the same list.
      */
     (function () {
       var status = document.getElementById('status');
       var frame = document.getElementById('ketcher');
       var params = new URLSearchParams(location.search);
       var structure = params.get('structure') || '';
+      var mode = params.get('mode') === 'macromolecule' ? 'macromolecule' : 'molecule';
       var ketcher = null;
       var loaded = false;
+
+      function looksHelm(text) {
+        return /^[A-Z]+\d*\{/.test(text) && /\$\$\$/.test(text);
+      }
 
       try {
         if (localStorage.getItem('ketcher-language') === null) {
@@ -69,6 +76,38 @@
         });
       }
 
+      function setMode(next) {
+        mode = next;
+        document.getElementById('toggleMode').textContent = mode === 'macromolecule' ? '大分子模式 ✓' : '大分子模式';
+        requireKetcher(function (k) {
+          try {
+            if (mode === 'macromolecule') {
+              if (k.switchToMacromoleculesMode) k.switchToMacromoleculesMode();
+            } else if (k.switchToMoleculesMode) {
+              k.switchToMoleculesMode();
+            }
+          } catch (e) { /* ignore */ }
+          setStatus(mode === 'macromolecule' ? '已切换到大分子模式' : '已切换到分子模式');
+        });
+      }
+
+      function loadStructure(k, value) {
+        var loader;
+        if (mode === 'macromolecule') {
+          loader = Promise.resolve().then(function () {
+            if (typeof k.switchToMacromoleculesMode === 'function') {
+              try { k.switchToMacromoleculesMode(); } catch (e) { /* ignore */ }
+            }
+          }).then(function () {
+            if (looksHelm(value) && typeof k.setHelm === 'function') return k.setHelm(value);
+            return k.setMolecule(value);
+          });
+        } else {
+          loader = k.setMolecule(value);
+        }
+        return loader;
+      }
+
       function tryLoadInitial() {
         if (loaded) return;
         if (!ketcher) {
@@ -76,7 +115,7 @@
           if (!ketcher) return;
         }
         if (!structure) { setStatus('空白画板'); loaded = true; return; }
-        ketcher.setMolecule(structure).then(function () {
+        loadStructure(ketcher, structure).then(function () {
           loaded = true;
           setStatus('已载入结构');
         }).catch(function () {
@@ -92,23 +131,33 @@
         cb(ketcher);
       }
 
-      function getSmiles(cb, errCb) {
+      function getExportString(cb) {
         requireKetcher(function (k) {
-          k.getSmiles().then(function (s) {
+          var p;
+          if (mode === 'macromolecule' && typeof k.getHelm === 'function') {
+            p = k.getHelm().catch(function () { return k.getSmiles(); });
+          } else {
+            p = k.getSmiles();
+          }
+          p.then(function (s) {
             if (!s) { setStatus('画板中还没有结构'); return; }
             cb(s);
           }).catch(function (err) {
             setStatus('获取结构失败：' + (err && err.message ? err.message : '未知错误'));
-            if (errCb) errCb(err);
           });
         });
       }
+
+      document.getElementById('toggleMode').addEventListener('click', function () {
+        setMode(mode === 'macromolecule' ? 'molecule' : 'macromolecule');
+      });
 
       document.getElementById('load').addEventListener('click', function () {
         var value = document.getElementById('loadInput').value.trim();
         if (!value) { setStatus('请先输入要载入的结构'); return; }
         requireKetcher(function (k) {
-          k.setMolecule(value).then(function () { setStatus('已载入'); })
+          if (looksHelm(value) && mode !== 'macromolecule') setMode('macromolecule');
+          loadStructure(k, value).then(function () { setStatus('已载入'); })
             .catch(function (err) { setStatus('载入失败：' + (err && err.message ? err.message : '无法解析该结构')); });
         });
       });
@@ -117,7 +166,7 @@
       });
 
       document.getElementById('send').addEventListener('click', function () {
-        getSmiles(function (s) {
+        getExportString(function (s) {
           postJson('/chem-draw/native-action', { action: 'send', smiles: s })
             .then(function (res) { return res.json(); })
             .then(function (data) {
@@ -129,7 +178,11 @@
       });
 
       document.getElementById('view3d').addEventListener('click', function () {
-        getSmiles(function (s) {
+        if (mode === 'macromolecule') {
+          setStatus('大分子暂不支持 3D 转换');
+          return;
+        }
+        getExportString(function (s) {
           setStatus('正在生成 3D 模型…');
           postJson('/chem-draw/native-action', { action: '3d', smiles: s })
             .then(function (res) { return res.json(); })
@@ -142,13 +195,18 @@
       });
 
       document.getElementById('copySmiles').addEventListener('click', function () {
-        getSmiles(function (s) {
-          navigator.clipboard.writeText(s).then(function () { setStatus('已复制 SMILES'); })
-            .catch(function () { setStatus('复制失败'); });
+        getExportString(function (s) {
+          navigator.clipboard.writeText(s).then(function () {
+            setStatus(mode === 'macromolecule' ? '已复制 HELM' : '已复制 SMILES');
+          }).catch(function () { setStatus('复制失败'); });
         });
       });
 
       document.getElementById('copyImage').addEventListener('click', function () {
+        if (mode === 'macromolecule') {
+          setStatus('大分子暂不支持复制图片');
+          return;
+        }
         requireKetcher(function (k) {
           k.getSmiles().then(function (s) {
             if (!s) { setStatus('画板中还没有结构'); return; }
@@ -177,7 +235,7 @@
       }
 
       document.getElementById('saveBoard').addEventListener('click', function () {
-        getSmiles(function (s) {
+        getExportString(function (s) {
           var name = window.prompt('画板名称：', '');
           if (!name || !name.trim()) return;
           postJson('/chem-draw/boards', { action: 'save', name: name.trim(), smiles: s })
@@ -201,7 +259,8 @@
         var smiles = sep >= 0 ? text.slice(sep + 3) : '';
         if (!smiles) return;
         requireKetcher(function (k) {
-          k.setMolecule(smiles).then(function () {
+          if (looksHelm(smiles) && mode !== 'macromolecule') setMode('macromolecule');
+          loadStructure(k, smiles).then(function () {
             setStatus('已载入保存的画板');
             loaded = true;
           }).catch(function (err) { setStatus('载入失败：' + (err && err.message ? err.message : '未知错误')); });

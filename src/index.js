@@ -789,16 +789,21 @@ export function apply(ctx) {
           return;
         }
         let structure = '';
+        let mode = '';
         try {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           structure = body && typeof body.structure === 'string' ? body.structure.trim() : '';
+          mode = body && body.mode === 'macromolecule' ? 'macromolecule' : '';
         } catch {
           /* empty body = blank board */
         }
         let opened = false;
         if (origin) {
+          const query = [];
+          if (structure) query.push('structure=' + encodeURIComponent(structure));
+          if (mode) query.push('mode=' + mode);
           const url = origin + '/chem-draw/board.html'
-            + (structure ? ('?structure=' + encodeURIComponent(structure)) : '');
+            + (query.length ? ('?' + query.join('&')) : '');
           opened = spawnPopupWindow(url);
         }
         res.statusCode = 200;
@@ -889,10 +894,12 @@ export function apply(ctx) {
       name: 'chem_draw',
       description:
         'Draw a chemical structure or reaction for the user to see visually. ' +
-        'Provide the structure as SMILES, reaction SMILES, or a Molfile string; a dedicated system window ' +
-        '(with minimize/maximize/close buttons, independent of the app window) opens automatically and shows ' +
-        'the structure. Use this whenever the user asks to draw a molecule, or when a drawn structure would ' +
-        'clarify a mechanism or formula.',
+        'For small molecules provide the structure as SMILES, reaction SMILES, or a Molfile. ' +
+        'For macromolecules (peptides, RNA, DNA, monomer sequences) set mode to "macromolecule" and ' +
+        'provide a HELM string (e.g. PEPTIDE1{A.R}$$$$V2.0) or a KET file; mode "auto" (default) ' +
+        'detects HELM input automatically. A dedicated system window opens automatically and shows ' +
+        'the structure. Use this whenever the user asks to draw a molecule, or when a drawn structure ' +
+        'would clarify a mechanism or formula.',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -900,7 +907,12 @@ export function apply(ctx) {
         properties: {
           structure: {
             type: 'string',
-            description: 'The structure to draw, as SMILES, reaction SMILES, or a Molfile.',
+            description: 'The structure to draw: SMILES, reaction SMILES, or a Molfile (small molecules); a HELM string or KET (macromolecules).',
+          },
+          mode: {
+            type: 'string',
+            enum: ['auto', 'molecule', 'macromolecule'],
+            description: 'Editor mode. molecule = small molecules. macromolecule = peptides/RNA/DNA/monomers (provide HELM or KET). auto (default) opens HELM input in macromolecule mode and everything else in molecule mode.',
           },
         },
       },
@@ -924,6 +936,14 @@ export function apply(ctx) {
         if (structure === '') {
           return { ok: false };
         }
+        // Choose the editor mode: explicit request wins; otherwise a string
+        // shaped like a HELM sequence (e.g. PEPTIDE1{A.R}$$$$V2.0) opens the
+        // macromolecule editor automatically.
+        const requested = args && args.mode;
+        const looksHelm = /^[A-Z]+\d*\{/.test(structure) && /\$\$\$/.test(structure);
+        const mode = requested === 'macromolecule' || (requested !== 'molecule' && looksHelm)
+          ? 'macromolecule'
+          : 'molecule';
         // Open the system window first: agent-popup.html / 3d.html are served from
         // the same origin, so they can call back into the routes above.
         if (origin) {
@@ -931,13 +951,14 @@ export function apply(ctx) {
           // molfile) go through the short-id store to keep the URL small.
           const large = structure.length > INLINE_STRUCTURE_LIMIT;
           const url = origin + '/chem-draw/agent-popup.html'
-            + (large ? ('?id=' + storeStructure(structure)) : ('?structure=' + encodeURIComponent(structure)));
+            + (large ? ('?id=' + storeStructure(structure)) : ('?structure=' + encodeURIComponent(structure)))
+            + '&mode=' + mode;
           spawnPopupWindow(url);
         }
         // Keep the pending entry: the popup page (in the system window) acks
         // after it draws; when no system window can be shown, the in-app
         // window picks the structure up after a grace period.
-        pendingGlobal = { structure };
+        pendingGlobal = { structure, mode };
         return { ok: true };
       },
     });

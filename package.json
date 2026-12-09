@@ -1,6 +1,6 @@
 {
   "name": "agent-chemdraw",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "Chemical structure and reaction drawing board for DeepSeek Harness conversations, powered by the open-source Ketcher editor and RDKit.",
   "license": "MIT",
   "repository": {
