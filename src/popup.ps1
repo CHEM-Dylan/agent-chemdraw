@@ -34,6 +34,35 @@ try {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Helper for pushing the window into the foreground. A window created by a
+# background process is normally shown BEHIND the current foreground window
+# (Windows foreground lock), which left the board hidden behind the DSH app.
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class Fg {
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")]
+  public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")]
+  public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("kernel32.dll")]
+  public static extern uint GetCurrentThreadId();
+  public static void BringToForeground(IntPtr hWnd) {
+    IntPtr fg = GetForegroundWindow();
+    uint fgThread = 0;
+    GetWindowThreadProcessId(fg, out fgThread);
+    uint curThread = GetCurrentThreadId();
+    bool attached = fgThread != 0 && fgThread != curThread && AttachThreadInput(curThread, fgThread, true);
+    try { SetForegroundWindow(hWnd); } catch { }
+    if (attached) { AttachThreadInput(curThread, fgThread, false); }
+  }
+}
+"@
+
 try {
   $env:PATH = "$Wv2Dir;$env:PATH"
   [System.IO.Directory]::SetCurrentDirectory($Wv2Dir)
@@ -54,7 +83,18 @@ $form.MinimumSize = New-Object System.Drawing.Size(520, 460)
 $form.StartPosition = 'CenterScreen'
 
 $form.add_Shown({
-  $form.Activate()
+  try {
+    # Come to the front so the board is visible immediately instead of
+    # hiding behind the DSH app window. The TopMost toggle defeats the
+    # foreground lock; BringToForeground also hands the window input focus.
+    $form.TopMost = $true
+    $form.TopMost = $false
+    $form.BringToFront()
+    $form.Activate()
+    [Fg]::BringToForeground($form.Handle)
+  } catch {
+    # keep the window usable even if the trick fails
+  }
 })
 
 if ($IconPath -and (Test-Path $IconPath)) {
@@ -88,6 +128,108 @@ $web.add_CoreWebView2InitializationCompleted({
         $form.Text = $s2.DocumentTitle
       }
     })
+    # Hide the Ketcher example's right-side panels (Settings drawer and the
+    # English "Terminal" dev panel) the instant they are created, so they
+    # never flash on screen. This script is injected into every document at
+    # document-creation time (including the editor iframe) and watches DOM
+    # mutations, fixing the layout before the first paint. ASCII only:
+    # non-ASCII markers are written as \uXXXX escapes.
+    try {
+      $layoutFix = @'
+(function () {
+  'use strict';
+  var scheduled = false;
+  function smallestWith(markers) {
+    var best = null;
+    var bestArea = Infinity;
+    var all = document.querySelectorAll('div');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      var r = el.getBoundingClientRect();
+      if (r.width < 60 || r.height < 60) continue;
+      var txt = el.innerText || '';
+      var ok = true;
+      for (var m = 0; m < markers.length; m++) {
+        if (txt.indexOf(markers[m]) === -1) { ok = false; break; }
+      }
+      if (!ok) continue;
+      var area = r.width * r.height;
+      if (area < bestArea) { bestArea = area; best = el; }
+    }
+    return best;
+  }
+  function hideOuter(target) {
+    var node = target;
+    for (var up = 0; up < 8; up++) {
+      var p = node.parentElement;
+      if (!p) break;
+      var pr = p.getBoundingClientRect();
+      if (pr.width > 0 && pr.width < window.innerWidth * 0.92) { node = p; } else { break; }
+    }
+    if (node && node !== document.body) { node.style.display = 'none'; }
+  }
+  function fix() {
+    scheduled = false;
+    try {
+      if (!document.body) return;
+      var terminalEl = smallestWith(['Terminal', 'CLEAR TERMINAL']);
+      if (!terminalEl) terminalEl = smallestWith(['Terminal', '\u6e05\u7a7a\u7ec8\u7aef']);
+      var settingsEl = smallestWith(['Toolbars Customization']);
+      if (!settingsEl) settingsEl = smallestWith(['\u5de5\u5177\u680f']);
+      if (terminalEl) hideOuter(terminalEl);
+      if (settingsEl) hideOuter(settingsEl);
+      var editorEl = smallestWith(['CNOS']);
+      if (editorEl) {
+        var node = editorEl;
+        for (var up2 = 0; up2 < 8; up2++) {
+          var p2 = node.parentElement;
+          if (!p2) break;
+          var pr2 = p2.getBoundingClientRect();
+          if (pr2.width > 0 && pr2.width < window.innerWidth * 0.92) { node = p2; } else { break; }
+        }
+        if (node && node !== document.body) {
+          node.style.flex = '1 1 auto';
+          node.style.width = '100%';
+          node.style.maxWidth = '100%';
+          node.style.minWidth = '0';
+          var container = node.parentElement;
+          if (container && container !== document.body) {
+            try {
+              if (window.getComputedStyle(container).display === 'grid') {
+                container.style.gridTemplateColumns = '1fr';
+              }
+            } catch (e2) { }
+          }
+        }
+      }
+    } catch (e) { }
+  }
+  function scheduleFix() {
+    if (scheduled) return;
+    scheduled = true;
+    if (window.requestAnimationFrame) { window.requestAnimationFrame(fix); }
+    else { setTimeout(fix, 0); }
+  }
+  var started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    try {
+      var mo = new MutationObserver(scheduleFix);
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) { }
+    scheduleFix();
+    setInterval(scheduleFix, 1500);
+  }
+  if (document.documentElement) { start(); }
+  else if (document.addEventListener) { document.addEventListener('DOMContentLoaded', start); }
+  else { setTimeout(start, 0); }
+})();
+'@
+      $core.AddScriptToExecuteOnDocumentCreated($layoutFix)
+    } catch {
+      # the wrapper page's own polling still applies the layout fix
+    }
     $core.Navigate($Url)
   } else {
     try {

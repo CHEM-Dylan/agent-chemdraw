@@ -1112,6 +1112,7 @@ window.__ModuleLoader__.load({
       const iframeRef = useRef(null);
       const ketcherRef = useRef(null);
       const pendingRef = useRef(null);
+      const pendingModeRef = useRef('molecule');
       const ackedRef = useRef(true);
       const nativeRef = useRef({ structure: null, sightings: 0 });
 
@@ -1130,10 +1131,18 @@ window.__ModuleLoader__.load({
         fetch('/chem-draw/pending?ack=1').catch(() => {});
       }
 
-      function deliver(structure) {
+      function deliver(structure, mode) {
         const k = ketcherRef.current;
         if (!k) return;
-        k.setMolecule(structure)
+        const helm = /^[A-Z]+\d*\{/.test(structure) && /\$\$\$/.test(structure);
+        const loader = mode === 'macromolecule'
+          ? Promise.resolve().then(() => {
+              if (typeof k.switchToMacromoleculesMode === 'function') {
+                try { k.switchToMacromoleculesMode(); } catch { /* ignore */ }
+              }
+            }).then(() => (helm && typeof k.setHelm === 'function' ? k.setHelm(structure) : k.setMolecule(structure)))
+          : k.setMolecule(structure);
+        loader
           .then(() => {
             if (pendingRef.current === structure) {
               ack();
@@ -1173,11 +1182,12 @@ window.__ModuleLoader__.load({
               // The system-window path did not deliver; use the in-app window.
               ensureChineseDefault();
               pendingRef.current = s;
+              pendingModeRef.current = data.mode === 'macromolecule' ? 'macromolecule' : 'molecule';
               ackedRef.current = false;
               setGeom((g) => g || defaultAiGeom());
               setMounted(true);
               setOpen(true);
-              deliver(s);
+              deliver(s, pendingModeRef.current);
             }
           } catch {
             /* ignore transient poll failures */
@@ -1198,7 +1208,7 @@ window.__ModuleLoader__.load({
             // Pre-warm the RDKit 3D bridge so the first conversion is fast.
             fetch('/chem-draw/warm3d').catch(() => {});
             const structure = pendingRef.current;
-            if (structure && ketcherRef.current) deliver(structure);
+            if (structure && ketcherRef.current) deliver(structure, pendingModeRef.current);
           }
         }
         window.addEventListener('message', onMessage);

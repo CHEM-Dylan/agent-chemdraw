@@ -3,6 +3,20 @@
 本项目的所有重要变更都会记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.5] - 2026-12-10
+
+### 修复
+- **启动时不再自动调出开发者调试面板**：Ketcher 示例应用右侧的「Terminal」调试面板
+  与设置抽屉现在会在创建瞬间被隐藏（系统窗口由 WebView2 的
+  `AddScriptToExecuteOnDocumentCreated` 注入修复脚本，应用内窗口由包装页的
+  `fixKetcherLayout()` 轮询兜底），编辑器画布自动占满全宽。
+- 画板系统窗口打开时会主动置前（TopMost 切换 + BringToForeground），不再躲在
+  DSH 主窗口后面。
+
+### 新增
+- 应用内回退窗口（WebView2 不可用时的兜底）同样支持大分子模式：按 `mode` 切换
+  编辑器并按 HELM 载入结构，与系统窗口行为一致。
+
 ## [1.4.4] - 2026-12-09
 
 ### 新增

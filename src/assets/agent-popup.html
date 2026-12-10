@@ -35,8 +35,8 @@
      * ?mode=macromolecule switching the editor to peptide/RNA/DNA mode
      * (HELM/KET input). It is drawn once Ketcher reports init, and only then
      * is the host's pending slot acknowledged — so a slow editor startup never
-     * swallows a drawing. Toolbar actions are forwarded to
-     * /chem-draw/native-action.
+     * swallows a drawing. fixKetcherLayout() hides the Ketcher example's dev
+     * panels; toolbar actions are forwarded to /chem-draw/native-action.
      */
     (function () {
       var status = document.getElementById('status');
@@ -228,6 +228,95 @@
           tryDraw();
         }
       });
+
+      // Hide the Ketcher example's right-side panels (Settings drawer and the
+      // English "Terminal" dev panel) that squeeze the drawing canvas into a
+      // sliver, so the editor takes the full window width.
+      function fixKetcherLayout() {
+        try {
+          var doc = frame.contentDocument;
+          if (!doc || !doc.body) return;
+          var all = doc.querySelectorAll('div');
+          // Pick the SMALLEST element containing the marker text (parent
+          // containers inherit innerText, so the first match would be the
+          // app root itself).
+          function smallestWith(markers) {
+            var best = null;
+            var bestArea = Infinity;
+            for (var i = 0; i < all.length; i++) {
+              var el = all[i];
+              var r = el.getBoundingClientRect();
+              if (r.width < 60 || r.height < 60) continue;
+              var txt = el.innerText || '';
+              var ok = true;
+              for (var m = 0; m < markers.length; m++) {
+                if (txt.indexOf(markers[m]) === -1) { ok = false; break; }
+              }
+              if (!ok) continue;
+              var area = r.width * r.height;
+              if (area < bestArea) { bestArea = area; best = el; }
+            }
+            return best;
+          }
+          function hideOuter(target) {
+            var node = target;
+            for (var up = 0; up < 8; up++) {
+              var p = node.parentElement;
+              if (!p) break;
+              var pr = p.getBoundingClientRect();
+              // Stop before a container that spans the whole window width;
+              // height is deliberately ignored because the settings drawer
+              // scroll container overflows the window height.
+              if (pr.width > 0 && pr.width < window.innerWidth * 0.92) {
+                node = p;
+              } else {
+                break;
+              }
+            }
+            if (node && node !== doc.body) node.style.display = 'none';
+          }
+          var terminalEl = smallestWith(['Terminal', 'CLEAR TERMINAL']);
+          if (!terminalEl) terminalEl = smallestWith(['Terminal', '清空终端']);
+          var settingsEl = smallestWith(['Toolbars Customization']);
+          if (!settingsEl) settingsEl = smallestWith(['工具栏']);
+          if (terminalEl) hideOuter(terminalEl);
+          if (settingsEl) hideOuter(settingsEl);
+          // The editor column also keeps a fixed width once the example
+          // layout has squeezed it; force it to take the whole window.
+          var editorEl = smallestWith(['CNOS']);
+          if (editorEl) {
+            var node = editorEl;
+            for (var up2 = 0; up2 < 8; up2++) {
+              var p2 = node.parentElement;
+              if (!p2) break;
+              var pr2 = p2.getBoundingClientRect();
+              if (pr2.width > 0 && pr2.width < window.innerWidth * 0.92) {
+                node = p2;
+              } else {
+                break;
+              }
+            }
+            if (node && node !== doc.body) {
+              node.style.flex = '1 1 auto';
+              node.style.width = '100%';
+              node.style.maxWidth = '100%';
+              node.style.minWidth = '0';
+              // The layout container is a CSS grid whose column template
+              // keeps the hidden panels' tracks; collapse it to one column
+              // so the editor fills the window.
+              var container = node.parentElement;
+              if (container && container !== doc.body) {
+                try {
+                  if (doc.defaultView.getComputedStyle(container).display === 'grid') {
+                    container.style.gridTemplateColumns = '1fr';
+                  }
+                } catch (e2) { /* ignore */ }
+              }
+            }
+          }
+        } catch (e) { /* ignore */ }
+      }
+      setInterval(fixKetcherLayout, 2000);
 
       // Same-origin polling fallback: the editor instance is reachable
       // directly, so even if the init message is missed the structure is
