@@ -31,12 +31,10 @@
      * Agent-drawing popup (served at /chem-draw/agent-popup.html).
      *
      * Shows the structure the assistant just drew in a fresh Ketcher board.
-     * The structure arrives inline (?structure=) or by short id (?id=), with
-     * ?mode=macromolecule switching the editor to peptide/RNA/DNA mode
-     * (HELM/KET input). It is drawn once Ketcher reports init, and only then
-     * is the host's pending slot acknowledged — so a slow editor startup never
-     * swallows a drawing. fixKetcherLayout() hides the Ketcher example's dev
-     * panels; toolbar actions are forwarded to /chem-draw/native-action.
+     * The structure arrives inline (?structure=) or by short id (?id=), is
+     * drawn once Ketcher reports init, and only then is the host's pending
+     * slot acknowledged — so a slow editor startup never swallows a drawing.
+     * Toolbar actions are forwarded to /chem-draw/native-action.
      */
     (function () {
       var status = document.getElementById('status');
@@ -48,6 +46,9 @@
       var structureLoading = Boolean(structureId && !structure);
       var ketcher = null;
       var drawn = false;
+      var lastLoadError = '';
+      var macroSwitchError = '';
+      var lastReportedError = '';
 
       function looksHelm(text) {
         return /^[A-Z]+\d*\{/.test(text) && /\$\$\$/.test(text);
@@ -90,8 +91,69 @@
         fetch('/chem-draw/pending?ack=1').catch(function () {});
       }
 
+      function verifyContent() {
+        var k = ketcher;
+        if (!k) return Promise.resolve(false);
+        return Promise.resolve().then(function () {
+          var p = [];
+          try {
+            if (typeof k.getKet === 'function') {
+              p.push(k.getKet().then(function (ketJson) {
+                try {
+                  var obj = typeof ketJson === 'string' ? JSON.parse(ketJson) : ketJson;
+                  return !!(obj && obj.root && obj.root.nodes && obj.root.nodes.length > 0);
+                } catch (e) { return false; }
+              }).catch(function () { return false; }));
+            }
+            if (mode === 'macromolecule' && typeof k.getFasta === 'function') {
+              p.push(k.getFasta().then(function (s) { return !!(s && String(s).trim()); }).catch(function () { return false; }));
+            }
+            if (mode !== 'macromolecule' && typeof k.getSmiles === 'function') {
+              p.push(k.getSmiles().then(function (s) { return !!(s && String(s).trim()); }).catch(function () { return false; }));
+            }
+          } catch (e) { return Promise.resolve(true); }
+          return Promise.all(p).then(function (results) {
+            return results.some(function (r) { return r === true; });
+          });
+        });
+      }
+
+      // Some Ketcher builds resolve HELM silently against a library whose
+      // RNA/DNA monomer spelling differs (R(X)P vs fR(X)P vs dR(X)P ...).
+      // Generate candidate spellings and let the editor decide which one
+      // actually renders, so any build is handled correctly.
+      function helmVariants(helm) {
+        var variants = [];
+        var seen = {};
+        function add(v) {
+          if (v && !seen[v]) { seen[v] = 1; variants.push(v); }
+        }
+        var stripped = helm.replace(/\$\$\$\$.*$/, '');
+        add(helm);
+        add(stripped + '$$$$');
+        add(stripped);
+        function rewrite(mapper) {
+          var core = stripped.replace(/(RNA1|DNA1)\{([^}]*)\}/g, function (all, type, body) {
+            return type + '{' + body.split('.').map(mapper).join('.') + '}';
+          });
+          add(core + '$$$$V2.0');
+          add(core + '$$$$');
+        }
+        rewrite(function (tok) { return tok.replace(/^R\(([^)]+)\)P$/, 'fR($1)P'); });
+        rewrite(function (tok) { return tok.replace(/^R\(([^)]+)\)P$/, 'R($1)'); });
+        rewrite(function (tok) { return tok.replace(/^R\(([^)]+)\)P$/, 'fR($1)'); });
+        rewrite(function (tok) { return tok.replace(/^\[dR\]\(([^)]+)\)P$/, 'dR($1)P'); });
+        rewrite(function (tok) { return tok.replace(/^\[dR\]\(([^)]+)\)P$/, '[dR]($1)'); });
+        return variants;
+      }
+
+      var variantIndex = 0;
+      var variants = null;
+      var loadInFlight = false;
+
       function tryDraw() {
         if (drawn) return;
+        if (loadInFlight) return;
         if (!ketcher) {
           try {
             ketcher = frame.contentWindow && frame.contentWindow.ketcher;
@@ -101,37 +163,117 @@
           if (!ketcher) return;
         }
         if (!structure) {
-          if (structureLoading) { setStatus('正在加载结构…'); return; }
-          setStatus('空白画板');
-          drawn = true;
-          ack();
+          // The tool always sends a structure; a missing one means the
+          // short-id fetch has not delivered yet. Keep waiting instead of
+          // acking a blank board.
+          if (structureLoading) { setStatus('正在加载结构…'); }
+          else { setStatus('结构缺失，重试中…'); }
           return;
         }
-        // Macromolecule mode: switch the editor first, then load HELM via
-        // setHelm (or KET/molecule input via setMolecule).
+        var input = structure;
+        // Macromolecule mode: switch the editor, enter sequence layout mode
+        // (required by the official Ketcher flow), then load the HELM.
         var loader;
         if (mode === 'macromolecule') {
           loader = Promise.resolve().then(function () {
             if (typeof ketcher.switchToMacromoleculesMode === 'function') {
-              try { ketcher.switchToMacromoleculesMode(); } catch (e) { /* ignore */ }
+              try { ketcher.switchToMacromoleculesMode(); } catch (e) {
+                macroSwitchError = String(e && e.message ? e.message : e);
+              }
+            } else {
+              macroSwitchError = 'switchToMacromoleculesMode is not a function';
             }
           }).then(function () {
-            if (looksHelm(structure) && typeof ketcher.setHelm === 'function') {
-              return ketcher.setHelm(structure);
+            return new Promise(function (resolve) { setTimeout(resolve, 300); });
+          }).then(function () {
+            if (typeof ketcher.setMode === 'function') {
+              try { ketcher.setMode('sequence'); } catch (e2) {
+                macroSwitchError = macroSwitchError || String(e2 && e2.message ? e2.message : e2);
+              }
             }
-            return ketcher.setMolecule(structure);
+          }).then(function () {
+            return new Promise(function (resolve) { setTimeout(resolve, 300); });
+          }).then(function () {
+            // The editor's own HELM loading path is addFragment (it goes
+            // through parseAndAddMacromoleculesOnCanvas with Indigo
+            // auto-detection). setHelm misidentifies HELM input and
+            // silently renders nothing, so prefer addFragment.
+            if (typeof ketcher.addFragment === 'function') {
+              return ketcher.addFragment(input).catch(function (e) {
+                macroSwitchError = String(e && e.message ? e.message : e);
+                if (typeof ketcher.setHelm === 'function') {
+                  return ketcher.setHelm(input);
+                }
+                return ketcher.setMolecule(input);
+              });
+            }
+            if (typeof ketcher.setHelm === 'function') {
+              return ketcher.setHelm(input).catch(function (e) {
+                macroSwitchError = String(e && e.message ? e.message : e);
+                return ketcher.setMolecule(input);
+              });
+            }
+            return ketcher.setMolecule(input);
           });
         } else {
-          loader = ketcher.setMolecule(structure);
+          loader = ketcher.setMolecule(input);
         }
+        loadInFlight = true;
         loader.then(function () {
-          if (drawn) return;
-          drawn = true;
-          setStatus('已载入结构');
-          ack();
-        }).catch(function () {
-          /* keep retrying on the next tick */
-          setStatus('结构载入失败，重试中…');
+          loadInFlight = false;
+          // Verify the board actually contains the structure before acking;
+          // an early setHelm right after the mode switch can resolve without
+          // drawing anything, which must retry instead of acking a blank.
+          return verifyContent().then(function (hasContent) {
+            if (!hasContent) {
+              return Promise.all([
+                typeof ketcher.getKet === 'function' ? ketcher.getKet().catch(function () { return ''; }) : Promise.resolve(''),
+                mode === 'macromolecule' && typeof ketcher.getFasta === 'function' ? ketcher.getFasta().catch(function () { return ''; }) : Promise.resolve(''),
+                typeof ketcher.getSequence === 'function' ? Promise.resolve().then(function () { try { return ketcher.getSequence(); } catch (e) { return ''; } }).catch(function () { return ''; }) : Promise.resolve(''),
+              ]).then(function (info) {
+                var domInfo = '';
+                try {
+                  var doc = frame.contentDocument;
+                  domInfo = 'polymerRoot=' + Boolean(doc && doc.querySelector('.Ketcher-polymer-editor-root, [class*=polymer-editor]'))
+                    + ' canvas=' + Boolean(doc && doc.querySelector('canvas'))
+                    + ' bodyText=' + String(doc && doc.body ? (doc.body.innerText || '').replace(/\s+/g, ' ').slice(0, 120) : '');
+                } catch (e) { domInfo = 'domErr'; }
+                var err = new Error('画板内容为空（可能未切换到大分子模式或该结构不受支持）');
+                err.ketInfo = JSON.stringify({
+                  ket: String(info[0] || '').slice(0, 300),
+                  fasta: String(info[1] || '').slice(0, 100),
+                  sequence: String(info[2] || '').slice(0, 200),
+                  dom: domInfo,
+                });
+                throw err;
+              });
+            }
+            if (drawn) return;
+            drawn = true;
+            setStatus('已载入结构');
+            ack();
+          });
+        }).catch(function (err) {
+          loadInFlight = false;
+          lastLoadError = String(err && err.message ? err.message : err);
+          setStatus('结构载入失败，重试中…（' + lastLoadError + '）'
+            + (macroSwitchError ? ' [setHelm: ' + macroSwitchError + ']' : ''));
+          // Report once per distinct error so unsupported inputs can be
+          // reproduced and fixed.
+          if (lastReportedError !== lastLoadError) {
+            lastReportedError = lastLoadError;
+            fetch('/chem-draw/load-report', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode: mode,
+                error: lastLoadError,
+                structure: structure,
+                setHelmError: macroSwitchError || '',
+                ketInfo: (err && err.ketInfo) || '',
+              }),
+            }).catch(function () { /* ignore */ });
+          }
         });
       }
 
@@ -231,7 +373,8 @@
 
       // Hide the Ketcher example's right-side panels (Settings drawer and the
       // English "Terminal" dev panel) that squeeze the drawing canvas into a
-      // sliver, so the editor takes the full window width.
+      // sliver, so the editor takes the full window width. Works in both
+      // molecule and macromolecule modes.
       function fixKetcherLayout() {
         try {
           var doc = frame.contentDocument;
@@ -281,11 +424,21 @@
           if (!settingsEl) settingsEl = smallestWith(['工具栏']);
           if (terminalEl) hideOuter(terminalEl);
           if (settingsEl) hideOuter(settingsEl);
-          // The editor column also keeps a fixed width once the example
-          // layout has squeezed it; force it to take the whole window.
-          var editorEl = smallestWith(['CNOS']);
-          if (editorEl) {
-            var node = editorEl;
+          // Expand the editor column to the whole window. Detection is
+          // mode-independent: the app root carries a stable class in both
+          // molecule ('App-module_app*') and macromolecule
+          // ('Ketcher-polymer-editor-root') modes.
+          var appEl = null;
+          for (var i2 = 0; i2 < all.length; i2++) {
+            var el2 = all[i2];
+            var c2 = (el2.className && typeof el2.className === 'string') ? el2.className : '';
+            if (c2.indexOf('App-module_app') !== -1 || c2.indexOf('Ketcher-polymer-editor-root') !== -1) {
+              appEl = el2;
+              break;
+            }
+          }
+          if (appEl) {
+            var node = appEl;
             for (var up2 = 0; up2 < 8; up2++) {
               var p2 = node.parentElement;
               if (!p2) break;
@@ -321,7 +474,7 @@
       // Same-origin polling fallback: the editor instance is reachable
       // directly, so even if the init message is missed the structure is
       // still drawn and acked.
-      setInterval(tryDraw, 1000);
+      setInterval(tryDraw, 2000);
       tryDraw();
     })();
   </script>

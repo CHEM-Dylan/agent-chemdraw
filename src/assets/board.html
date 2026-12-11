@@ -41,12 +41,10 @@
      *
      * Ketcher runs in the #ketcher iframe; this page owns the toolbar and
      * talks to the editor through frame.contentWindow.ketcher (same origin).
-     * Supports both editor modes: molecule (SMILES/Molfile) and macromolecule
-     * (HELM/KET via switchToMacromoleculesMode/setHelm). fixKetcherLayout()
-     * hides the Ketcher example's dev panels inside the iframe. Requests that
-     * must be handled by the app window (insert into the composer, open 3D)
-     * are POSTed to /chem-draw/native-action, and saved boards live in the
-     * host store at /chem-draw/boards so every window sees the same list.
+     * Requests that must be handled by the app window (insert into the
+     * composer, open 3D) are POSTed to /chem-draw/native-action, and saved
+     * boards live in the host store at /chem-draw/boards so every window
+     * sees the same list.
      */
     (function () {
       var status = document.getElementById('status');
@@ -59,6 +57,43 @@
 
       function looksHelm(text) {
         return /^[A-Z]+\d*\{/.test(text) && /\$\$\$/.test(text);
+      }
+
+      function toHelmSequence(text) {
+        var body = String(text || '')
+          .split(/\r?\n/)
+          .map(function (l) { return l.trim(); })
+          .filter(function (l) { return l !== '' && l.charAt(0) !== '>'; })
+          .join('')
+          .toUpperCase();
+        if (!/^[A-Z]{2,}$/.test(body)) return null;
+        var chars = body.split('');
+        var aa = 'ACDEFGHIKLMNPQRSTVWY';
+        var hasNonNuc = chars.some(function (c) { return 'ACGTU'.indexOf(c) === -1; });
+        if (hasNonNuc || (body.indexOf('T') === -1 && body.indexOf('U') === -1)) {
+          if (chars.every(function (c) { return aa.indexOf(c) !== -1; })) {
+            return 'PEPTIDE1{' + chars.join('.') + '}$$$$V2.0';
+          }
+          return null;
+        }
+        if (body.indexOf('U') !== -1 && body.indexOf('T') === -1) {
+          return 'RNA1{' + chars.map(function (b) { return 'R(' + b + ')P'; }).join('.') + '}$$$$V2.0';
+        }
+        if (body.indexOf('T') !== -1 && body.indexOf('U') === -1) {
+          return 'DNA1{' + chars.map(function (b) { return '[dR](' + b + ')P'; }).join('.') + '}$$$$V2.0';
+        }
+        return null;
+      }
+
+      // Plain sequences become HELM and force the macromolecule mode.
+      function prepareStructure(value) {
+        if (looksHelm(value)) return value;
+        var helm = toHelmSequence(value);
+        if (helm) {
+          if (mode !== 'macromolecule') setMode('macromolecule');
+          return helm;
+        }
+        return value;
       }
 
       try {
@@ -100,7 +135,20 @@
               try { k.switchToMacromoleculesMode(); } catch (e) { /* ignore */ }
             }
           }).then(function () {
-            if (looksHelm(value) && typeof k.setHelm === 'function') return k.setHelm(value);
+            // Give the mode switch a beat to settle before loading.
+            return new Promise(function (resolve) { setTimeout(resolve, 300); });
+          }).then(function () {
+            // Prefer addFragment (the editor's own HELM loading path);
+            // setHelm misidentifies HELM and silently renders nothing.
+            if (typeof k.addFragment === 'function') {
+              return k.addFragment(value).catch(function () {
+                if (typeof k.setHelm === 'function') return k.setHelm(value);
+                return k.setMolecule(value);
+              });
+            }
+            if (typeof k.setHelm === 'function') {
+              return k.setHelm(value).catch(function () { return k.setMolecule(value); });
+            }
             return k.setMolecule(value);
           });
         } else {
@@ -116,7 +164,7 @@
           if (!ketcher) return;
         }
         if (!structure) { setStatus('空白画板'); loaded = true; return; }
-        loadStructure(ketcher, structure).then(function () {
+        loadStructure(ketcher, prepareStructure(structure)).then(function () {
           loaded = true;
           setStatus('已载入结构');
         }).catch(function () {
@@ -157,8 +205,8 @@
         var value = document.getElementById('loadInput').value.trim();
         if (!value) { setStatus('请先输入要载入的结构'); return; }
         requireKetcher(function (k) {
-          if (looksHelm(value) && mode !== 'macromolecule') setMode('macromolecule');
-          loadStructure(k, value).then(function () { setStatus('已载入'); })
+          var target = prepareStructure(value);
+          loadStructure(k, target).then(function () { setStatus('已载入'); })
             .catch(function (err) { setStatus('载入失败：' + (err && err.message ? err.message : '无法解析该结构')); });
         });
       });
@@ -260,8 +308,8 @@
         var smiles = sep >= 0 ? text.slice(sep + 3) : '';
         if (!smiles) return;
         requireKetcher(function (k) {
-          if (looksHelm(smiles) && mode !== 'macromolecule') setMode('macromolecule');
-          loadStructure(k, smiles).then(function () {
+          var target = prepareStructure(smiles);
+          loadStructure(k, target).then(function () {
             setStatus('已载入保存的画板');
             loaded = true;
           }).catch(function (err) { setStatus('载入失败：' + (err && err.message ? err.message : '未知错误')); });
@@ -342,11 +390,21 @@
           if (!settingsEl) settingsEl = smallestWith(['工具栏']);
           if (terminalEl) hideOuter(terminalEl);
           if (settingsEl) hideOuter(settingsEl);
-          // The editor column also keeps a fixed width once the example
-          // layout has squeezed it; force it to take the whole window.
-          var editorEl = smallestWith(['CNOS']);
-          if (editorEl) {
-            var node = editorEl;
+          // Expand the editor column to the whole window. Detection is
+          // mode-independent: the app root carries a stable class in both
+          // molecule ('App-module_app*') and macromolecule
+          // ('Ketcher-polymer-editor-root') modes.
+          var appEl = null;
+          for (var i2 = 0; i2 < all.length; i2++) {
+            var el2 = all[i2];
+            var c2 = (el2.className && typeof el2.className === 'string') ? el2.className : '';
+            if (c2.indexOf('App-module_app') !== -1 || c2.indexOf('Ketcher-polymer-editor-root') !== -1) {
+              appEl = el2;
+              break;
+            }
+          }
+          if (appEl) {
+            var node = appEl;
             for (var up2 = 0; up2 < 8; up2++) {
               var p2 = node.parentElement;
               if (!p2) break;

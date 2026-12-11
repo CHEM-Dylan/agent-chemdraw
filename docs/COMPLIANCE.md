@@ -98,33 +98,46 @@ C:\Users\<用户名> | AppData | <本机用户名>
   已从开源副本删除。它们不在 wheel 的 `RECORD` 清单中，不影响上述 950/950 校验，
   也不是插件运行所需。
 
-### 3.2 Ketcher —— 源码构建（多语言，含 zh-CN 中文界面）
+### 3.2 Ketcher —— 源码构建（example 工作区，多语言，含 zh-CN 中文界面）
 
-> 2026-12-09 修订：此前随包的是官方 release 预构建产物（仅英文），导致中文界面
-> 回归消失。现已改为**从源码构建多语言版本**，恢复 zh-CN 简体中文界面。
+> 2026-12-12 修订：构建目标由 `demo` 工作区改为官方 `example` 工作区。
+> `demo` 自带调试面板（Terminal / 设置抽屉），此前靠运行时注入脚本隐藏；
+> `example` 是官方示例应用，**本来就没有这些面板**，因此面板问题在源码层面根除
+> （包装页/WebView2 的布局修复脚本保留为无害兜底）。Indigo 也改为完整 wasm 分发。
 
 - 版本：3.21.0（[epam/ketcher](https://github.com/epam/ketcher) 的 `v3.21.0` 标签）
 - 源码包：`https://codeload.github.com/epam/ketcher/tar.gz/refs/tags/v3.21.0`
   （SHA-256：`E9903472A017AD284FAEE23020B883409FA44E86FFDE01C91A473184898B4CFB`）
-- 构建：demo 应用（`demo/` 工作区），Node ≥ 24.20（实际 24.21），npm 11；
-  `KETCHER_MULTI_LANGUAGE_BUILD=true`（ketcher-react/ketcher-macromolecules
-  打包全部语言，本仓库语言集为 en + zh-CN）；`PUBLIC_URL=.` 生成相对资源路径
-  （插件在 `/chem-draw/` 前缀下服务，必须相对）；`GENERATE_SOURCEMAP=false`。
-- **源码修改（1 处）**：`demo/src/App.tsx` 的 `onInit` 增加约 8 行——初始化完成后
-  向父窗口发送 `{eventType:'init'}` 消息（旧版构建的同款行为，包装页借此即时载入
-  结构；无此消息时包装页自动降级为每秒轮询，不影响功能）。已在
-  `THIRD_PARTY_LICENSES.md` §1 以「修改声明」显著注明，满足 Apache-2.0 §4(b)。
-- **验证**：
-  - zh-CN 资源已打包：构建产物中 `\u64a4`(撤)=1、`\u6e05`(清)=3、`\u4fdd`(保)=16、
-    `zh-CN`=2 —— 与旧 3.21.0-rc.1 构建**逐项一致**；
-  - `ketcher-language` 存储键读取逻辑仍在；包装页默认写入 `zh-CN` → 界面默认中文；
-  - `window.ketcher`（`globalThis.ketcher=…`）与 `{eventType:'init'}` 消息均已确认在产物中；
-  - 产物 5 个 bundle 全部通过 `node --check`；
-  - 构建产物内无 `chem-draw` / 画板相关字符串（插件逻辑未注入）。
-- 兼容性核查：`setMolecule` / `getSmiles` / `getMolfile` / `generateImage` /
-  `clear` 等公开方法均在；包装页代码无需改动。
-- 历史记录：3.21.0-rc.1（官方产物）→ 3.21.0（官方产物，32/32 字节一致）→
-  3.21.0（源码构建，多语言中文界面，本次）。
+- 构建：`example` 工作区；Node ≥ 24.20（实际 24.21）、npm 11；构建环境放在纯
+  ASCII 路径 `C:\Users\Public\ketcher-build`（规避 Windows 对非 ASCII/超长路径
+  与 tar 解包丢失 Unicode 文件名的问题）；`KETCHER_MULTI_LANGUAGE_BUILD=true`
+  打包全部语言（en + zh-CN）；产物使用相对资源路径（适配 `/chem-draw/` 前缀）；
+  `GENERATE_SOURCEMAP=false`。
+- **源码修改（4 处，均已在 `THIRD_PARTY_LICENSES.md` §1 声明）**：
+  1. `git-revision` 插件：无 git 环境时回退版本号 `3.21.0`（修复构建崩溃）；
+  2. `example/src/utils.ts`：改用 `ketcher-standalone/dist/binaryWasm`（完整 Indigo 引擎）；
+  3. `webpack.config.js`：恢复 wasm 复制规则（静态目录 + 根目录双保险）；
+  4. 多语言构建标志（见上）。
+- **产物特征与验证**：
+  - `index.html` 标题 `Ketcher 3.21.0`，全部资源相对路径（`./static/...`）；
+  - Indigo 以独立 wasm 分发：`indigo-ketcher-1.49.0.wasm`（渲染，11.38MB）与
+    `indigo-ketcher-norender-1.49.0.wasm`（7.28MB），位于根目录 / `static/js/` /
+    `static/media/`（webpack 哈希副本）；插件 MIME 表已含 `application/wasm`；
+  - zh-CN 资源已打包：`\u64a4`(撤)=1、`\u6e05`(清)=3、`\u4fdd`(保)=16、`zh-CN`=2，
+    与 3.21.0-rc.1 旧构建逐项一致；`ketcher-language` 键读取逻辑仍在，包装页
+    默认写入 `zh-CN` → 界面默认中文；
+  - `{eventType:'init'}` 父窗口消息 ×5（`example` 原生支持，无需 App.tsx 补丁）；
+    `window.ketcher` / `generateImage` / `getMolfile` 等公开 API 均在；
+  - 全部 bundle 通过 `node --check`；构建产物内无 `chem-draw` / 画板相关字符串。
+- 插件侧适配（同一提交）：
+  - 包装页大分子载入改用 `addFragment`（回退 `setHelm` / `setMolecule`）；
+  - 纯字母序列自动转 HELM：肽字母 → `PEPTIDE1{...}$$$$V2.0`，RNA/DNA 字母 →
+    `RNA1{...}` / `DNA1{...}`，FASTA 交给编辑器自带解析器（`toHelmSequence`）；
+  - 新增 `/chem-draw/load-report` 诊断路由（仅写 `C:\Users\Public\chem-draw\`，
+    用于排查画板加载失败）。
+- 历史记录：3.21.0-rc.1（旧构建，含中文）→ 3.21.0 官方产物（仅英文，32/32 字节一致）
+  → 3.21.0 demo 源码构建（多语言，2026-12-09）→ 3.21.0 example 源码构建
+  （多语言 + 完整 Indigo wasm + 面板根除，本次）。
 
 ### 3.3 WebView2 —— 未修改
 
@@ -148,6 +161,7 @@ C:\Users\<用户名> | AppData | <本机用户名>
 | 清除 Python 字节码缓存（其中记录了编译时本机路径） | 全部 `__pycache__/` |
 | Ketcher 3.21.0-rc.1 → 3.21.0（官方 release 构建，32/32 字节一致） | `src/assets/`（Ketcher 文件）、`src/index.js`（包装页改名引用） |
 | Ketcher 改为源码构建多语言版（恢复 zh-CN 中文界面；`App.tsx` 补 init 消息） | `src/assets/`（Ketcher 构建产物） |
+| Ketcher 改 example 工作区源码构建（完整 Indigo wasm、根除调试面板、git-revision 崩溃修复）+ 插件侧 addFragment 加载 / 序列转 HELM / 诊断路由 | `src/assets/`、`src/index.js`、`src/client.js`、`src/popup.ps1` |
 | 版本号 1.4.2 → 1.4.3（中文界面回归修复） | `package.json` |
 | 声明 cordis 服务依赖 `inject: ['webServer','tools']`，修复启动时序竞态导致的“行 active 但路由未注册”问题 | `src/index.js` |
 | 为关键代码补充注释 | `src/index.js`、`src/client.js`、`src/bridge.py`、三个包装页 |

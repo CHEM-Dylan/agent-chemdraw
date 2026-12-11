@@ -877,6 +877,65 @@ export function apply(ctx) {
       },
     });
     ctx.effect(() => disposeAction);
+
+    // Diagnostic log for failed structure loads: the popup page posts the
+    // structure and error here so unsupported inputs can be reproduced.
+    const LOAD_REPORT_FILE = join('C:\\Users\\Public', 'chem-draw', 'load-report.log');
+    const disposeLoadReport = webServer.register({
+      kind: 'exact',
+      path: ROUTE + '/load-report',
+      handler: async (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.setHeader('Allow', 'POST');
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('Method not allowed');
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        let tooLarge = false;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > 32 * 1024 * 1024) {
+            tooLarge = true;
+            break;
+          }
+          chunks.push(chunk);
+        }
+        if (!tooLarge) {
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (body && typeof body.library === 'string' && body.library.length > 100) {
+              mkdirSync(dirname(LOAD_REPORT_FILE), { recursive: true });
+              writeFileSync(join('C:\\Users\\Public', 'chem-draw', 'library-ket.json'), body.library);
+            }
+            const line = JSON.stringify({
+              at: new Date().toISOString(),
+              mode: body && typeof body.mode === 'string' ? body.mode : '',
+              error: body && typeof body.error === 'string' ? body.error.slice(0, 500) : '',
+              structure: body && typeof body.structure === 'string' ? body.structure.slice(0, 4000) : '',
+              setHelmError: body && typeof body.setHelmError === 'string' ? body.setHelmError.slice(0, 500) : '',
+              ketInfo: body && typeof body.ketInfo === 'string' ? body.ketInfo.slice(0, 1000) : '',
+              winner: body && typeof body.winner === 'string' ? body.winner.slice(0, 4000) : '',
+            }) + '\n';
+            mkdirSync(dirname(LOAD_REPORT_FILE), { recursive: true });
+            // Keep only the last 50 lines.
+            let text = '';
+            try { text = readFileSync(LOAD_REPORT_FILE, 'utf8'); } catch { /* empty */ }
+            const lines = text.split('\n').filter((l) => l.trim() !== '');
+            lines.push(line);
+            writeFileSync(LOAD_REPORT_FILE, lines.slice(-50).join('\n'));
+          } catch {
+            /* ignore */
+          }
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end('{"ok":true}');
+      },
+    });
+    ctx.effect(() => disposeLoadReport);
   }
 
   // Kill the RDKit bridge process when the plugin unloads, so reinstalls do
@@ -888,6 +947,39 @@ export function apply(ctx) {
     bridge.proc = null;
   });
 
+  // Convert plain single-letter sequences (peptide / RNA / DNA, optionally
+  // with FASTA headers) into proper HELM so the macromolecule editor always
+  // receives loadable input. Returns null when the text is not a sequence.
+  function toHelmSequence(structure) {
+    const raw = String(structure || '');
+    // FASTA input (with '>' headers) is passed through untouched so the
+    // editor's own FASTA parser can load it.
+    if (/^>/.test(raw.trim()) || /\n>/.test(raw)) return null;
+    const body = raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .join('')
+      .toUpperCase();
+    if (!/^[A-Z]{2,}$/.test(body)) return null;
+    const chars = body.split('');
+    const aa = 'ACDEFGHIKLMNPQRSTVWY';
+    const hasNonNucleotide = chars.some((c) => 'ACGTU'.indexOf(c) === -1);
+    if (hasNonNucleotide || (body.indexOf('T') === -1 && body.indexOf('U') === -1)) {
+      if (chars.every((c) => aa.includes(c))) {
+        return 'PEPTIDE1{' + chars.join('.') + '}$$$$V2.0';
+      }
+      return null;
+    }
+    if (body.indexOf('U') !== -1 && body.indexOf('T') === -1) {
+      return 'RNA1{' + chars.map((b) => 'R(' + b + ')P').join('.') + '}$$$$V2.0';
+    }
+    if (body.indexOf('T') !== -1 && body.indexOf('U') === -1) {
+      return 'DNA1{' + chars.map((b) => '[dR](' + b + ')P').join('.') + '}$$$$V2.0';
+    }
+    return null;
+  }
+
   const tools = ctx.get('tools');
   if (tools !== undefined) {
     const disposeTool = tools.register({
@@ -896,8 +988,10 @@ export function apply(ctx) {
         'Draw a chemical structure or reaction for the user to see visually. ' +
         'For small molecules provide the structure as SMILES, reaction SMILES, or a Molfile. ' +
         'For macromolecules (peptides, RNA, DNA, monomer sequences) set mode to "macromolecule" and ' +
-        'provide a HELM string (e.g. PEPTIDE1{A.R}$$$$V2.0) or a KET file; mode "auto" (default) ' +
-        'detects HELM input automatically. A dedicated system window opens automatically and shows ' +
+        'provide a HELM string (e.g. PEPTIDE1{A.R}$$$$V2.0) or a plain single-letter sequence ' +
+        '(peptide letters like ACDEFGHIK, DNA letters like ATGC, RNA letters like ACGU; FASTA is also ' +
+        'accepted and sequences are converted to HELM automatically); mode "auto" (default) detects ' +
+        'HELM and sequence input automatically. A dedicated system window opens automatically and shows ' +
         'the structure. Use this whenever the user asks to draw a molecule, or when a drawn structure ' +
         'would clarify a mechanism or formula.',
       parameters: {
@@ -936,29 +1030,31 @@ export function apply(ctx) {
         if (structure === '') {
           return { ok: false };
         }
-        // Choose the editor mode: explicit request wins; otherwise a string
-        // shaped like a HELM sequence (e.g. PEPTIDE1{A.R}$$$$V2.0) opens the
-        // macromolecule editor automatically.
         const requested = args && args.mode;
         const looksHelm = /^[A-Z]+\d*\{/.test(structure) && /\$\$\$/.test(structure);
-        const mode = requested === 'macromolecule' || (requested !== 'molecule' && looksHelm)
+        // Plain peptide/RNA/DNA sequences become HELM; a sequence implies
+        // macromolecule mode (unless molecule mode was requested explicitly).
+        const helm = !looksHelm ? toHelmSequence(structure) : null;
+        const isSequence = helm !== null;
+        const mode = requested === 'macromolecule' || (requested !== 'molecule' && (looksHelm || isSequence))
           ? 'macromolecule'
           : 'molecule';
+        const finalStructure = isSequence ? helm : structure;
         // Open the system window first: agent-popup.html / 3d.html are served from
         // the same origin, so they can call back into the routes above.
         if (origin) {
           // Small structures pass inline; oversized ones (e.g. a full
           // molfile) go through the short-id store to keep the URL small.
-          const large = structure.length > INLINE_STRUCTURE_LIMIT;
+          const large = finalStructure.length > INLINE_STRUCTURE_LIMIT;
           const url = origin + '/chem-draw/agent-popup.html'
-            + (large ? ('?id=' + storeStructure(structure)) : ('?structure=' + encodeURIComponent(structure)))
+            + (large ? ('?id=' + storeStructure(finalStructure)) : ('?structure=' + encodeURIComponent(finalStructure)))
             + '&mode=' + mode;
           spawnPopupWindow(url);
         }
         // Keep the pending entry: the popup page (in the system window) acks
         // after it draws; when no system window can be shown, the in-app
         // window picks the structure up after a grace period.
-        pendingGlobal = { structure, mode };
+        pendingGlobal = { structure: finalStructure, mode };
         return { ok: true };
       },
     });

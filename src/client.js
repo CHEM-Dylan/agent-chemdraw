@@ -59,12 +59,6 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /**
-     * Keep a floating window inside the viewport: clamp its size to the
-     * visible area and its origin so a sliver of the title bar stays
-     * reachable. Returns the same object when nothing had to change, which
-     * lets React skip a re-render.
-     */
     function clampGeom(g) {
       const vw = window.innerWidth || 1;
       const vh = window.innerHeight || 1;
@@ -77,7 +71,6 @@ window.__ModuleLoader__.load({
       return { x, y, w, h };
     }
 
-    /** Centered default geometry for the manual drawing board. */
     function defaultGeom() {
       const vw = window.innerWidth || 1200;
       const vh = window.innerHeight || 800;
@@ -122,13 +115,6 @@ window.__ModuleLoader__.load({
     // older in-app saved boards into the host store on first run, and returns
     // false when the system window could not be opened so callers can fall
     // back to the in-app board.
-    /**
-     * Ask the host to open the board in its own system window (WebView2).
-     * Before the first open, legacy in-app saved boards are migrated to the
-     * host-side store so both window kinds see the same list.
-     * Resolves false when no system window could be created, so the caller
-     * can fall back to the in-app overlay.
-     */
     async function openSystemBoard(structure) {
       try {
         try {
@@ -371,18 +357,12 @@ window.__ModuleLoader__.load({
     // 3D molfile parsing and rendering (no external libraries).
     // ---------------------------------------------------------------------
 
-    /**
-     * Parse a V2000 or V3000 molblock into the minimal model the 3D viewer
-     * needs: atom elements + coordinates and bond indices/orders.
-     * V3000 is detected by its `M  V30` records.
-     */
     function parseMolfile(text) {
       const lines = String(text || '').split(/\r?\n/).map((l) => l.trim());
       if (lines.some((l) => l.startsWith('M  V30'))) return parseV3000(lines);
       return parseV2000(lines);
     }
 
-    /** V3000 records: `M  V30` lines with atom and bond blocks. */
     function parseV3000(lines) {
       const atoms = [];
       const bonds = [];
@@ -417,7 +397,6 @@ window.__ModuleLoader__.load({
       return { atoms, bonds };
     }
 
-    /** V2000 fixed-column records: counts line + atom block + bond block. */
     function parseV2000(lines) {
       const atoms = [];
       const bonds = [];
@@ -458,22 +437,7 @@ window.__ModuleLoader__.load({
       return { x, y, w, h };
     }
 
-    function defaultAiGeom() {
-      const vw = window.innerWidth || 1200;
-      const vh = window.innerHeight || 800;
-      const w = Math.min(860, Math.max(MIN_W, vw - 2 * EDGE));
-      const h = Math.min(640, Math.max(MIN_H, vh - 2 * EDGE));
-      const x = Math.max(EDGE, Math.round((vw - w) / 2));
-      const y = Math.max(EDGE, Math.round((vh - h) / 2) - 20);
-      return { x, y, w, h };
-    }
 
-    /**
-     * In-app 3D window (fallback when the system window cannot open).
-     * 3Dmol.js runs inside `3d.html`; the molfile and display style are
-     * pushed over postMessage and re-sent once the viewer reports ready,
-     * because the first push can race the iframe's listener.
-     */
     function Chem3DWindow() {
       const [open, setOpen] = useState(false);
       const [molfile, setMolfile] = useState('');
@@ -648,12 +612,6 @@ window.__ModuleLoader__.load({
     // that the composer owner provides. Occupants receive the standard hooks
     // (useInput/useSession) reliably; data props such as inputActions may be
     // delivered in some slots only, so every source is tried.
-    /**
-     * Invisible dock occupant that relays the session-scoped composer
-     * actions (`inputActions`, input state, session id) into `bridge`, where
-     * every floating window reads them. Slot props differ per host version,
-     * so hook values and direct props are both accepted.
-     */
     function SessionBridge(props) {
       const inputFromHook = props && typeof props.useInput === 'function' ? props.useInput((s) => s) : null;
       const sessionFromHook = props && typeof props.useSession === 'function' ? props.useSession((s) => s) : null;
@@ -666,7 +624,7 @@ window.__ModuleLoader__.load({
       return null;
     }
 
-    /** Composer tool-row launcher: board window first, in-app fallback. */
+    // Compact launcher inside the composer tool row.
     function LaunchButton() {
       return h(React.Fragment, null,
         h(StyleTag, null),
@@ -701,11 +659,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    /**
-     * In-app fallback drawing board (floating overlay with a Ketcher iframe).
-     * Owns load / send-to-composer / copy / save / 3D actions, and keeps the
-     * shared `bridge` callbacks in sync while it is mounted.
-     */
     function ChemDrawWindow() {
       const [open, setOpen] = useState(false);
       const [mounted, setMounted] = useState(false);
@@ -776,8 +729,8 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener('message', onMessage);
       }, []);
 
-      // AI-drawn structures now open a dedicated popup window (AiDrawWindow)
-      // instead of mutating this user-owned board; see below.
+      // AI-drawn structures open in the dedicated system window; this board
+      // is only the user's own drawing surface.
 
       // Keep the window inside the viewport when the browser resizes.
       useEffect(() => {
@@ -1094,322 +1047,14 @@ window.__ModuleLoader__.load({
       );
     }
 
-    // ---------------------------------------------------------------------
-    // Dedicated popup for structures the assistant drew via `chem_draw`.
-    // It polls the host's pending slot on its own — regardless of whether the
-    // user ever opened their manual board — then opens a FRESH Ketcher board
-    // in a separate floating window and acks only after the structure was
-    // actually drawn, so a slow editor startup can never swallow it.
-    // ---------------------------------------------------------------------
-    function AiDrawWindow() {
-      const [open, setOpen] = useState(false);
-      const [mounted, setMounted] = useState(false);
-      const [ready, setReady] = useState(false);
-      const [status, setStatus] = useState('');
-      const [geom, setGeom] = useState(null);
-      const [zTop, setZTop] = useState(false);
-      const [session, setSession] = useState(() => ({ actions: bridge.inputActions }));
-      const iframeRef = useRef(null);
-      const ketcherRef = useRef(null);
-      const pendingRef = useRef(null);
-      const pendingModeRef = useRef('molecule');
-      const ackedRef = useRef(true);
-      const nativeRef = useRef({ structure: null, sightings: 0 });
-
-      useEffect(() => bridge.subscribe(() => {
-        setSession({ actions: bridge.inputActions });
-      }), []);
-
-      useEffect(() => bridge.subscribe(() => {
-        setZTop(bridge.topId === 'chem-draw-ai');
-      }), []);
-
-      function ack() {
-        if (ackedRef.current) return;
-        ackedRef.current = true;
-        pendingRef.current = null;
-        fetch('/chem-draw/pending?ack=1').catch(() => {});
-      }
-
-      function deliver(structure, mode) {
-        const k = ketcherRef.current;
-        if (!k) return;
-        const helm = /^[A-Z]+\d*\{/.test(structure) && /\$\$\$/.test(structure);
-        const loader = mode === 'macromolecule'
-          ? Promise.resolve().then(() => {
-              if (typeof k.switchToMacromoleculesMode === 'function') {
-                try { k.switchToMacromoleculesMode(); } catch { /* ignore */ }
-              }
-            }).then(() => (helm && typeof k.setHelm === 'function' ? k.setHelm(structure) : k.setMolecule(structure)))
-          : k.setMolecule(structure);
-        loader
-          .then(() => {
-            if (pendingRef.current === structure) {
-              ack();
-              setStatus('已载入助手绘制的结构');
-            }
-          })
-          .catch(() => {
-            if (pendingRef.current === structure) setStatus('结构载入失败，稍后自动重试');
-          });
-      }
-
-      // Poll the host's pending slot regardless of window state, so the
-      // popup appears even if the user never touched the manual board.
-      //
-      // The host opens a dedicated system window (WinForms + WebView2) whose
-      // popup page draws the structure and acks by itself. If it never acks
-      // (no WebView2 runtime, spawn failure, or draw failure), fall back to
-      // the in-app window after a grace period.
-      useEffect(() => {
-        const timer = setInterval(async () => {
-          try {
-            const res = await fetch('/chem-draw/pending');
-            if (!res.ok) return;
-            const data = await res.json();
-            if (!data || !data.structure) {
-              nativeRef.current.structure = null;
-              nativeRef.current.sightings = 0;
-              return;
-            }
-            const s = data.structure;
-            if (nativeRef.current.structure !== s) {
-              nativeRef.current = { structure: s, sightings: 1 };
-              return;
-            }
-            nativeRef.current.sightings += 1;
-            if (nativeRef.current.sightings > 20) {
-              // The system-window path did not deliver; use the in-app window.
-              ensureChineseDefault();
-              pendingRef.current = s;
-              pendingModeRef.current = data.mode === 'macromolecule' ? 'macromolecule' : 'molecule';
-              ackedRef.current = false;
-              setGeom((g) => g || defaultAiGeom());
-              setMounted(true);
-              setOpen(true);
-              deliver(s, pendingModeRef.current);
-            }
-          } catch {
-            /* ignore transient poll failures */
-          }
-        }, 1500);
-        return () => clearInterval(timer);
-      }, []);
-
-      // Learn when this window's Ketcher iframe is ready, then draw the
-      // pending structure (covers the race where the poll ran before init).
-      useEffect(() => {
-        function onMessage(event) {
-          const frame = iframeRef.current;
-          if (!frame || event.source !== frame.contentWindow) return;
-          if (event.data && event.data.eventType === 'init') {
-            ketcherRef.current = frame.contentWindow && frame.contentWindow.ketcher;
-            setReady(Boolean(ketcherRef.current));
-            // Pre-warm the RDKit 3D bridge so the first conversion is fast.
-            fetch('/chem-draw/warm3d').catch(() => {});
-            const structure = pendingRef.current;
-            if (structure && ketcherRef.current) deliver(structure, pendingModeRef.current);
-          }
-        }
-        window.addEventListener('message', onMessage);
-        return () => window.removeEventListener('message', onMessage);
-      }, []);
-
-      // Escape closes the popup.
-      useEffect(() => {
-        if (!open) return undefined;
-        const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-      }, [open]);
-
-      useEffect(() => {
-        const onResize = () => setGeom((g) => (g ? clampGeom(g) : g));
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-      }, []);
-
-      function onHeaderPointerDown(e) {
-        if (e.button !== 0) return;
-        if (e.target && e.target.closest && e.target.closest('.cd-win-btn')) return;
-        e.preventDefault();
-        const start = { x: e.clientX, y: e.clientY, g: geom };
-        const onMove = (ev) => {
-          setGeom(clampGeom({
-            ...start.g,
-            x: start.g.x + (ev.clientX - start.x),
-            y: start.g.y + (ev.clientY - start.y),
-          }));
-        };
-        const onUp = () => {
-          window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
-        };
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-      }
-
-      async function sendToChat() {
-        const k = ketcherRef.current;
-        if (!k) { setStatus('编辑器尚未加载完成，请稍候再试'); return; }
-        let s = '';
-        try {
-          s = await k.getSmiles();
-        } catch (err) {
-          setStatus('获取结构失败：' + (err && err.message ? err.message : '未知错误'));
-          return;
-        }
-        if (!s) { setStatus('画板中还没有结构'); return; }
-        const actions = session.actions;
-        if (actions && typeof actions.captureInsertion === 'function' && typeof actions.insertText === 'function') {
-          try {
-            const span = actions.captureInsertion();
-            if (actions.insertText(s, span) !== false) {
-              setStatus('已发送到对话输入框');
-              return;
-            }
-          } catch {
-            /* fall through */
-          }
-        }
-        try {
-          await navigator.clipboard.writeText(s);
-          setStatus('未能写入输入框，SMILES 已复制到剪贴板，请粘贴发送');
-        } catch (err) {
-          setStatus('发送失败，请手动复制该 SMILES：' + s);
-        }
-      }
-
-      async function copySmiles() {
-        const k = ketcherRef.current;
-        if (!k) { setStatus('编辑器尚未加载完成，请稍候再试'); return; }
-        try {
-          const s = await k.getSmiles();
-          await navigator.clipboard.writeText(s);
-          setStatus('已复制 SMILES');
-        } catch (err) {
-          setStatus('复制失败：' + (err && err.message ? err.message : '未知错误'));
-        }
-      }
-
-      async function view3D() {
-        const k = ketcherRef.current;
-        if (!k) { setStatus('编辑器尚未加载完成，请稍候再试'); return; }
-        let smiles = '';
-        let mol = '';
-        try { smiles = (await k.getSmiles()) || ''; } catch { /* keep trying with molfile */ }
-        try { mol = (await k.getMolfile()) || ''; } catch { /* ignore */ }
-        if (!smiles && !mol) { setStatus('画板中还没有结构'); return; }
-        setStatus('正在生成 3D 模型…');
-        const payloads = smiles ? [{ smiles }, { mol }] : [{ mol }];
-        let lastError = null;
-        for (const payload of payloads) {
-          if (!payload.smiles && !payload.mol) continue;
-          try {
-            const res = await fetch('/chem-draw/open3d', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (data.throttled) {
-              setStatus('请稍候，3D 窗口正在打开…');
-              return;
-            }
-            if (!res.ok || data.error) {
-              throw new Error(data.error || ('转换失败（HTTP ' + res.status + '）'));
-            }
-            if (!data.molfile) throw new Error('转换结果为空');
-            if (data.opened) {
-              setStatus('已生成 3D 模型，已在独立窗口中打开');
-              return;
-            }
-            if (typeof bridge.set3D !== 'function') {
-              throw new Error('3D 视图尚未就绪，请稍后再试');
-            }
-            bridge.set3D(data.molfile);
-            setStatus('已生成 3D 模型，可在 3D 窗口中旋转查看');
-            return;
-          } catch (err) {
-            lastError = err;
-          }
-        }
-        setStatus('3D 转换失败：' + (lastError && lastError.message ? lastError.message : '未知错误'));
-      }
-
-      async function copyImage() {
-        const k = ketcherRef.current;
-        if (!k) { setStatus('编辑器尚未加载完成，请稍候再试'); return; }
-        try {
-          const s = await k.getSmiles();
-          const blob = await k.generateImage(s, { outputFormat: 'png' });
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          setStatus('结构图已复制到剪贴板，可直接粘贴到对话');
-        } catch (err) {
-          setStatus('复制图片失败：' + (err && err.message ? err.message : '当前浏览器不支持'));
-        }
-      }
-
-      return h(React.Fragment, null,
-        h(StyleTag, null),
-        mounted ? h('div', {
-          className: 'cd-win',
-          role: 'dialog',
-          'aria-label': '助手绘制的结构',
-          onPointerDown: () => bridge.raise('chem-draw-ai'),
-          style: {
-            display: open ? 'flex' : 'none',
-            left: geom.x,
-            top: geom.y,
-            width: geom.w,
-            height: geom.h,
-            zIndex: zTop ? 1000 : 900,
-          },
-        },
-          h('div', { className: 'cd-win-bar', onPointerDown: onHeaderPointerDown },
-            h('span', { className: 'cd-glyph', 'aria-hidden': true }, '🧪'),
-            h('span', { className: 'cd-win-title' }, '助手绘制的结构'),
-            h('span', { className: 'cd-win-status' },
-              ready ? (status || '') : '正在加载编辑器…'),
-            h('button', {
-              className: 'cd-win-btn',
-              type: 'button',
-              title: '关闭',
-              'aria-label': '关闭助手绘制的结构',
-              onClick: () => setOpen(false),
-            }, '✕'),
-          ),
-          h('div', { className: 'cd-win-body' },
-            h('iframe', {
-              ref: iframeRef,
-              className: 'cd-frame',
-              src: KETCHER_URL,
-              title: '化学结构编辑器',
-            }),
-            h('div', { className: 'cd-tools' },
-              h('button', { className: 'cd-btn cd-btn-primary', type: 'button', onClick: sendToChat }, '发送到对话'),
-              h('button', { className: 'cd-btn', type: 'button', onClick: view3D }, '3D 视图'),
-              h('button', { className: 'cd-btn', type: 'button', onClick: copySmiles }, '复制 SMILES'),
-              h('button', { className: 'cd-btn', type: 'button', onClick: copyImage }, '复制图片'),
-              h('span', { className: 'cd-win-status', style: { flex: '1 1 auto' } }, '助手每次绘制都会在此弹出新画板'),
-            ),
-          ),
-        ) : null,
-      );
-    }
 
     // ---------------------------------------------------------------------
     // Invisible coordinator for the native system window. The popup page
-    // (assets/agent-popup.html) posts its requests to /chem-draw/native-action;
+    // (assets/popup.html) posts its requests to /chem-draw/native-action;
     // this bridge polls them and performs the parts that must happen in the
     // app window: writing the SMILES into the composer, and opening the
     // in-app 3D model window after conversion.
     // ---------------------------------------------------------------------
-    /**
-     * Write a SMILES string into the conversation composer using whichever
-     * insertion API this DSH version exposes. Falls back to the clipboard;
-     * never throws, because it runs inside a polling loop.
-     */
     async function insertIntoComposer(smiles, actions) {
       if (!smiles) return;
       if (actions && typeof actions.captureInsertion === 'function' && typeof actions.insertText === 'function') {
@@ -1427,10 +1072,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /**
-     * Convert via the host route and hand the molfile to the in-app 3D
-     * window; a system window opened by the host wins (returns early).
-     */
     async function convertAndOpen3D(smiles) {
       if (!smiles) return;
       try {
@@ -1449,12 +1090,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /**
-     * Invisible bridge for the native system window. `agent-popup.html` posts
-     * requests to /chem-draw/native-action; this poller performs the parts
-     * that must run in the app window (write into the composer, or show the
-     * in-app 3D window when the host could not open a system one).
-     */
     function AiNativeBridge() {
       const [actions, setActions] = useState(() => bridge.inputActions);
 
@@ -1484,7 +1119,6 @@ window.__ModuleLoader__.load({
       return null;
     }
 
-    /** Saved-board chooser: start a blank board or reopen a snapshot. */
     function BoardChooserWindow() {
       const [open, setOpen] = useState(false);
       const [boards, setBoards] = useState([]);
@@ -1621,12 +1255,6 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
-      /**
-       * Client entry point. Every surface is a slot registration:
-       * two composer-row entries (launcher + session bridge), an overlay
-       * window per visual surface, and two invisible bridges that keep the
-       * windows fed and service the system-window requests.
-       */
       apply(ctx) {
         // Launcher inside the composer tool row (optimized entry position).
         ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
@@ -1653,10 +1281,6 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay', id: 'chem-draw-chooser', order: 2, label: '选择画板',
         }, BoardChooserWindow));
-        // Dedicated popup for structures the assistant drew via `chem_draw`.
-        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-          name: 'shell.overlay', id: 'chem-draw-ai', order: 3, label: '助手绘制的结构',
-        }, AiDrawWindow));
         // Invisible bridge that services the native system window's requests.
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay', id: 'chem-draw-native-bridge', order: 4, label: '原生窗口桥接',

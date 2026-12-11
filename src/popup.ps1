@@ -178,9 +178,17 @@ $web.add_CoreWebView2InitializationCompleted({
       if (!settingsEl) settingsEl = smallestWith(['\u5de5\u5177\u680f']);
       if (terminalEl) hideOuter(terminalEl);
       if (settingsEl) hideOuter(settingsEl);
-      var editorEl = smallestWith(['CNOS']);
-      if (editorEl) {
-        var node = editorEl;
+      var appEl = null;
+      for (var i2 = 0; i2 < all.length; i2++) {
+        var el2 = all[i2];
+        var c2 = (el2.className && typeof el2.className === 'string') ? el2.className : '';
+        if (c2.indexOf('App-module_app') !== -1 || c2.indexOf('Ketcher-polymer-editor-root') !== -1) {
+          appEl = el2;
+          break;
+        }
+      }
+      if (appEl) {
+        var node = appEl;
         for (var up2 = 0; up2 < 8; up2++) {
           var p2 = node.parentElement;
           if (!p2) break;

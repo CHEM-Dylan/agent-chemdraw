@@ -8,7 +8,7 @@ agent-chemdraw 自身以 MIT 许可证发布（见 `LICENSE`）。本文件给�
 
 | 组件 | 版本 | 许可证 | 版权归属 | 仓库内位置 | 是否修改 |
 |---|---|---|---|---|---|
-| Ketcher（demo 应用，源码构建） | 3.21.0 | Apache-2.0 | Copyright (C) 2018 EPAM Systems | `src/assets/` | 有修改：开启多语言构建标志 + 补 init 消息（见 §1 修改声明） |
+| Ketcher（example 应用，源码构建） | 3.21.0 | Apache-2.0 | Copyright (C) 2018 EPAM Systems | `src/assets/` | 有修改：多语言构建标志 + 3 处构建修复（见 §1 修改声明） |
 | RDKit（Python wheel） | 2026.9.1 | BSD-3-Clause | Rational Discovery LLC, Greg Landrum, and others | `src/rdkit/` | 未修改（RECORD 校验 950/950 通过） |
 | rdkit-pypi wheel 打包 | 2026.9.1 | MIT | Copyright (c) 2022 Christopher Kuenneth | `src/rdkit/rdkit-2026.9.1.dist-info/` | 未修改 |
 | NumPy | 2.5.4 | BSD-3-Clause | Copyright (c) 2005-2026, NumPy Developers | `src/rdkit/numpy/` | 未修改 |
@@ -16,18 +16,19 @@ agent-chemdraw 自身以 MIT 许可证发布（见 `LICENSE`）。本文件给�
 | 3Dmol.js | 随包构建 | BSD-3-Clause | Copyright (c) 2014, University of Pittsburgh and contributors | `src/assets/static/js/3Dmol-min.js` | 未修改 |
 | jQuery | 3.7.1 | MIT | OpenJS Foundation and other contributors | `src/assets/static/js/jquery.min.js` | 未修改 |
 | Microsoft Edge WebView2 | 1.0.4314.35 | Microsoft 再分发许可 | Copyright (c) Microsoft Corporation | `src/wv2/` | 未修改 |
-| Miew（Ketcher 构建内含） | 0.11.1 | MIT | Copyright (c) 2015-2025 EPAM Systems, Inc. | `src/assets/static/js/66.fb525765.chunk.js` | 未修改 |
+| Miew（Ketcher 构建内含） | 0.11.1 | MIT | Copyright (c) 2015-2025 EPAM Systems, Inc. | `src/assets/static/js/127.79e62b30.chunk.js` | 未修改 |
 | Three.js（Miew/Ketcher 内含） | 构建内含 | MIT | Copyright 2010-2023 Three.js Authors | 同上 | 未修改 |
-| Indigo（Ketcher 构建内含） | 1.49.0 | Apache-2.0 | Copyright (C) EPAM Systems | 内联于 `src/assets/static/js/main.d0b7f1af.js` | 未修改 |
-| Lodash / React / crc32.js（Ketcher 构建内含） | 构建内含 | MIT / MIT / Apache-2.0 | 见 `main.d0b7f1af.js.LICENSE.txt` | `src/assets/static/js/` | 未修改 |
+| Indigo（Ketcher 构建内含） | 1.49.0 | Apache-2.0 | Copyright (C) EPAM Systems | `src/assets/indigo-ketcher-1.49.0.wasm`（渲染）与 `-norender-`（无渲染） | 未修改 |
+| Lodash / React / crc32.js（Ketcher 构建内含） | 构建内含 | MIT / MIT / Apache-2.0 | 见 `main.8843afcd.js.LICENSE.txt` | `src/assets/static/js/` | 未修改 |
 
 > 说明：仓库内的 Ketcher 静态应用**由源码构建**，而非官方 release 产物：源码取自
 > [epam/ketcher](https://github.com/epam/ketcher) 的 `v3.21.0` 标签（源码包 SHA-256
-> `E9903472A017AD284FAEE23020B883409FA44E86FFDE01C91A473184898B4CFB`），以
-> `KETCHER_MULTI_LANGUAGE_BUILD=true` 构建 demo 应用，从而**包含 zh-CN 简体中文
-> 界面**（官方 release 构建只含英文）。构建产物内嵌 Indigo 1.49.0 引擎与下述依赖。
-> 插件的 UI 定制都在同目录的 `board.html` / `agent-popup.html` / `3d.html` 包装页中，
-> 通过 Ketcher 公开 JS API 完成。
+> `E9903472A017AD284FAEE23020B883409FA44E86FFDE01C91A473184898B4CFB`），构建目标是
+> `example` 工作区（官方示例应用，本身不含 demo 的调试面板），以
+> `KETCHER_MULTI_LANGUAGE_BUILD=true` 构建从而**包含 zh-CN 简体中文界面**；Indigo
+> 1.49.0 以独立 `.wasm` 文件分发（`indigo-ketcher-1.49.0.wasm` 等）。插件的 UI 定制
+> 都在同目录的 `board.html` / `agent-popup.html` / `3d.html` 包装页中，通过 Ketcher
+> 公开 JS API 完成。
 
 ---
 
@@ -41,15 +42,19 @@ agent-chemdraw 自身以 MIT 许可证发布（见 `LICENSE`）。本文件给�
 - 本仓库内路径：`src/assets/`（`index.html`、`static/`、`js/ketcherFunctions.js`）
 
 **修改声明（Apache-2.0 第 4(b) 条）**：本仓库随附的 Ketcher 构建产物不是官方
-release 二进制，而是在 `v3.21.0` 源码基础上做以下两处构建期修改后生成的：
+release 二进制，而是在 `v3.21.0` 源码基础上做以下构建期修改后生成的：
 
 1. 以构建标志 `KETCHER_MULTI_LANGUAGE_BUILD=true` 构建，使构建包含 zh-CN
    （简体中文）等界面语言——官方 release 构建默认仅英文。
-2. 对 `demo/src/App.tsx` 增加约 8 行补丁：编辑器初始化完成后向嵌入它的父窗口
-   发送 `{eventType:'init'}` 消息（与旧版构建行为一致，供插件包装页即时加载结构；
-   不发送时包装页会自动降级为每秒轮询，功能不受影响）。
+2. 构建目标为 `example` 工作区（官方示例应用）；官方 `example` 构建本身不包含
+   `demo` 工作区的调试面板（Terminal / 设置抽屉），面板问题在源码层面根除。
+3. 修复无 git 环境下 `git-revision` 插件崩溃：无法读取版本号时回退为 `3.21.0`。
+4. `example/src/utils.ts` 改用 `ketcher-standalone/dist/binaryWasm`（加载完整
+   Indigo 引擎的 wasm 分发）。
+5. `webpack.config.js` 恢复 wasm 复制规则（静态目录 + 根目录双保险），确保
+   `indigo-ketcher-1.49.0.wasm` 等文件随构建产物分发。
 
-除此之外未改动任何 Ketcher 源码。原始源码与本次补丁的完整构建配方记录于
+除此之外未改动任何 Ketcher 源码。原始源码与完整构建配方记录于
 `docs/COMPLIANCE.md`（§3.2）。
 
 ### 1.1 Ketcher NOTICE（原文）
@@ -584,10 +589,10 @@ WebView2 Evergreen Runtime 本身不随本仓库分发，由终端用户的 Wind
 
 Ketcher 的构建产物内嵌了若干前端库。它们的许可证声明由构建过程提取到：
 
-- `src/assets/static/js/main.d0b7f1af.js.LICENSE.txt`
+- `src/assets/static/js/main.8843afcd.js.LICENSE.txt`
   （Lodash — MIT；React / React DOM / React Is / Scheduler — MIT；
   crc32.js — Apache-2.0）
-- `src/assets/static/js/66.fb525765.chunk.js.LICENSE.txt`
+- `src/assets/static/js/127.79e62b30.chunk.js.LICENSE.txt`
   （Miew 0.11.1 — MIT，Copyright (c) 2015-2025 EPAM Systems；
   Three.js — MIT，Copyright 2010-2023 Three.js Authors）
 

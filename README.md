@@ -167,22 +167,25 @@ Select-String -Path src/*.js,src/*.py,src/*.ps1,src/assets/*.html `
   -Pattern 'sk-[A-Za-z0-9]{10,}|api[_-]?key|password|BEGIN .*PRIVATE KEY|ghp_'
 ```
 
-替换/重建 Ketcher 时（保持中文界面），按以下配方从源码构建：
+替换/重建 Ketcher 时（保持中文界面与完整 Indigo），按以下配方从源码构建：
 
 ```powershell
-# 1. 获取源码（tag 替换为需要的版本）
+# 1. 获取源码（tag 替换为需要的版本；SHA-256 见 docs/COMPLIANCE.md）
 #    https://codeload.github.com/epam/ketcher/tar.gz/refs/tags/v3.21.0
-#    用 Python tarfile 解压（Windows 自带 tar 会丢失含 Unicode 文件名的文件）
+#    用 Python tarfile 解压（Windows 自带 tar 会丢失含 Unicode 文件名的文件），
+#    并放到纯 ASCII 路径（如 C:\Users\Public\ketcher-build）
 # 2. 安装依赖（Node ≥ 24.20、npm 11；镜像源可选）
 npm install
-# 3. 补丁：demo/src/App.tsx 的 onInit 中向父窗口发送 {eventType:'init'} 消息
-#    （与旧版行为一致；不补则包装页靠每秒轮询加载，功能不变）
-# 4. 构建 demo（多语言 + 相对路径）
-$env:KETCHER_MULTI_LANGUAGE_BUILD='true'; $env:PUBLIC_URL='.'; $env:GENERATE_SOURCEMAP='false'
-npm run build:demo
+# 3. 源码修复（详见 THIRD_PARTY_LICENSES.md §1 修改声明）：
+#    - git-revision 插件：无 git 环境时回退版本号
+#    - example/src/utils.ts：改用 ketcher-standalone/dist/binaryWasm
+#    - webpack.config.js：恢复 wasm 复制规则（静态目录 + 根目录）
+# 4. 构建 example（多语言）
+$env:KETCHER_MULTI_LANGUAGE_BUILD='true'; $env:GENERATE_SOURCEMAP='false'
+npm run build:example:standalone
 ```
 
-用 `demo/build/` 覆盖 `src/assets/` 下的 Ketcher 文件，保留插件自有文件
+用构建产物覆盖 `src/assets/` 下的 Ketcher 文件，保留插件自有文件
 `board.html` / `agent-popup.html` / `3d.html`、`jquery.min.js`、`3Dmol-min.js`
 及其许可证文件；同步更新 README/THIRD_PARTY/COMPLIANCE 的版本号、源码包 SHA-256
 与修改声明。

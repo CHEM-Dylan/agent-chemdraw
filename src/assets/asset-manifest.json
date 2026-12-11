@@ -1,16 +1,32 @@
 {
   "files": {
-    "main.css": "./static/css/main.ebf75fef.css",
-    "main.js": "./static/js/main.d0b7f1af.js",
-    "static/js/66.fb525765.chunk.js": "./static/js/66.fb525765.chunk.js",
-    "static/css/452.5b956bf4.chunk.css": "./static/css/452.5b956bf4.chunk.css",
-    "static/js/452.b2d7da8a.chunk.js": "./static/js/452.b2d7da8a.chunk.js",
-    "static/js/510.312c4161.chunk.js": "./static/js/510.312c4161.chunk.js",
-    "static/js/141.01947a96.chunk.js": "./static/js/141.01947a96.chunk.js",
-    "index.html": "./index.html"
+    "main.css": "./static/css/main.dbef78a8.css",
+    "main.js": "./static/js/main.8843afcd.js",
+    "popup.css": "./static/css/popup.dbef78a8.css",
+    "popup.js": "./static/js/popup.c5be05dd.js",
+    "duo.css": "./static/css/duo.e5bedf38.css",
+    "duo.js": "./static/js/duo.b672305b.js",
+    "closable.css": "./static/css/closable.dbef78a8.css",
+    "closable.js": "./static/js/closable.87736ae0.js",
+    "static/js/127.79e62b30.chunk.js": "./static/js/127.79e62b30.chunk.js",
+    "static/css/622.5b956bf4.chunk.css": "./static/css/622.5b956bf4.chunk.css",
+    "static/js/622.509b9e45.chunk.js": "./static/js/622.509b9e45.chunk.js",
+    "static/js/735.af0d98f7.chunk.js": "./static/js/735.af0d98f7.chunk.js",
+    "static/js/806.ffc47a2f.chunk.js": "./static/js/806.ffc47a2f.chunk.js",
+    "static/js/63.a5b94e57.chunk.js": "./static/js/63.a5b94e57.chunk.js",
+    "indigo-ketcher-1.49.0.wasm": "./indigo-ketcher-1.49.0.wasm",
+    "static/js/indigo-ketcher-1.49.0.wasm": "./static/js/indigo-ketcher-1.49.0.wasm",
+    "static/media/indigo-ketcher-1.49.0.wasm": "./static/media/indigo-ketcher-1.49.0.99126df3114c7e2b32c2.wasm",
+    "indigo-ketcher-norender-1.49.0.wasm": "./indigo-ketcher-norender-1.49.0.wasm",
+    "static/js/indigo-ketcher-norender-1.49.0.wasm": "./static/js/indigo-ketcher-norender-1.49.0.wasm",
+    "closable.html": "./closable.html",
+    "popup.html": "./popup.html",
+    "duo.html": "./duo.html",
+    "index.html": "./index.html",
+    "serve.json": "./serve.json"
   },
   "entrypoints": [
-    "static/css/main.ebf75fef.css",
-    "static/js/main.d0b7f1af.js"
+    "static/css/main.dbef78a8.css",
+    "static/js/main.8843afcd.js"
   ]
 }

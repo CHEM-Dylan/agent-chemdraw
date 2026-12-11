@@ -3,6 +3,29 @@
 本项目的所有重要变更都会记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.6] - 2026-12-12
+
+### 变更
+- **Ketcher 改为官方 `example` 工作区源码构建**（此前为 `demo` 工作区）：
+  - 调试面板（Terminal / 设置抽屉）在源码层面根除——官方 `example` 构建本来就没有
+    这些 demo 调试 UI，不再需要运行时隐藏（布局修复脚本保留为无害兜底）；
+  - 修复 `git-revision` 插件在无 git 环境下的构建崩溃（回退版本号 `3.21.0`）；
+  - `example/src/utils.ts` 改用 `ketcher-standalone/dist/binaryWasm`，
+    Indigo 以完整 `.wasm` 分发（渲染 11.38MB + 无渲染 7.28MB）；
+  - `webpack.config.js` 恢复 wasm 复制规则（静态目录 + 根目录双保险）；
+  - 仍为 `KETCHER_MULTI_LANGUAGE_BUILD=true` 多语言构建，zh-CN 中文界面保留；
+  - `example` 原生发送 `{eventType:'init'}`，不再需要 App.tsx 补丁。
+
+### 新增
+- 纯字母序列自动转 HELM：肽字母序列 → `PEPTIDE1{...}$$$$V2.0`，RNA / DNA 字母 →
+  `RNA1{...}` / `DNA1{...}`，FASTA 直接交给编辑器解析（`toHelmSequence`）。
+- 新增 `/chem-draw/load-report` 诊断路由（仅写本机 `C:\Users\Public\chem-draw\`），
+  便于排查画板加载失败问题。
+
+### 修复
+- 弹窗/画板的大分子加载改用 `addFragment`（回退 `setHelm` / `setMolecule`），
+  提升大分子结构载入的成功率。
+
 ## [1.4.5] - 2026-12-10
 
 ### 修复
