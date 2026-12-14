@@ -35,7 +35,9 @@ agent-chemdraw 是运行在用户本机的 DeepSeek Harness 插件，默认假�
 1. **本机单用户可信**。插件通过 DSH 自带的本地 Web 服务提供 `/chem-draw/*` 路由，
    不额外做身份认证；请勿把 DSH Web 端口暴露到不可信网络。
 2. **不处理任何密钥**。插件不读取、不写入、不上传 API Key、Cookie 或凭据；
-   唯一持久化数据是用户主动保存的画板（`~/.dsh/chem-draw/boards.json`）。
+   本地持久化数据仅包括用户主动保存的画板（`~/.dsh/chem-draw/boards.json`）
+   与加载诊断日志/文库快照（`C:\Users\Public\chem-draw\load-report.log`、
+   `library-ket.json`）。
 3. **Windows 专用**。系统窗口依赖 PowerShell 5.1、WinForms 与 WebView2
    Evergreen Runtime；插件会把启动脚本与 WebView2 托管程序集镜像到
    `C:\Users\Public\chem-draw\`，以规避 CJK 路径在 .NET Framework 下的加载问题。
@@ -53,5 +55,5 @@ agent-chemdraw 是运行在用户本机的 DeepSeek Harness 插件，默认假�
 
 ## 依赖安全
 
-第三方组件与版本见 `THIRD_PARTY_LICENSES.md`。仓库中包含预构建的 Ketcher 静态
-资源与 RDKit wheel（约 145 MB）；升级这些依赖时请同步更新版本记录与校验值。
+第三方组件与版本见 `THIRD_PARTY_LICENSES.md`。仓库中包含 Ketcher 静态资源
+（源码构建）与 RDKit wheel（约 195 MB）；升级这些依赖时请同步更新版本记录与校验值。

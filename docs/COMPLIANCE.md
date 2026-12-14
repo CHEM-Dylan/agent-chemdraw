@@ -48,9 +48,10 @@ C:\Users\<用户名> | AppData | <本机用户名>
 
 ### 1.4 运行时数据边界
 
-插件唯一持久化写入是 `~/.dsh/chem-draw/boards.json`（用户主动保存的画板）与
-`C:\Users\Public\chem-draw\`（窗口启动脚本、WebView2 DLL、临时 WebView2 profile）。
-两者都不包含密钥，且不在仓库中。
+插件持久化写入包括 `~/.dsh/chem-draw/boards.json`（用户主动保存的画板）与
+`C:\Users\Public\chem-draw\`（窗口启动脚本、WebView2 DLL、临时 WebView2 profile，
+以及加载诊断文件 `load-report.log` / `library-ket.json`）。这些内容均不包含密钥，
+且不在仓库中。
 
 ---
 

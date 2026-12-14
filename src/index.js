@@ -25,15 +25,18 @@
  *   POST /open-board        open the main drawing board window
  *   GET  /warm3d            pre-start the RDKit bridge
  *   GET/POST /native-action requests posted by the system-window pages
+ *   POST /load-report       load diagnostics posted by the wrapper pages
  *
  * Security notes:
  *   - Every route is served from the DSH web server's own origin; no API key,
  *     token, cookie or credential is read, stored or embedded by this plugin.
- *   - Request bodies are capped per route (256 KiB .. 4 MiB).
+ *   - Request bodies are capped per route (256 KiB .. 32 MiB).
  *   - Static paths are normalized and confined to the bundled `assets`
  *     directory, so `..` traversal cannot escape it.
- *   - The only persistent state is the optional saved-boards JSON under
- *     `~/.dsh/chem-draw/boards.json` (user-created structures, never secrets).
+ *   - Persistent state is limited to the optional saved-boards JSON under
+ *     `~/.dsh/chem-draw/boards.json` and the local load diagnostics under
+ *     `C:\Users\Public\chem-draw\` (load-report.log / library-ket.json);
+ *     none of it holds credentials or secrets.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

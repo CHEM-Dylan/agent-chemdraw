@@ -7,7 +7,7 @@
 
 - **Bug 报告**请使用 Bug 模板，并尽量附上：DSH 版本、Windows 版本、复现步骤、
   现象截图。如果画板窗口打不开，请附上 `C:\Users\Public\chem-draw\init-error.log`
-  （若存在）与 DSH 设置 → 插件页里该插件的状态。
+  或 `load-report.log`（若存在）与 DSH 设置 → 插件页里该插件的状态。
 - **功能建议**请说明使用场景；涉及化学/结构编辑的请给出示例 SMILES。
 - **安全问题**请勿公开披露，按 [SECURITY.md](SECURITY.md) 私下报告。
 
@@ -44,18 +44,20 @@ Select-String -Path src/index.js,src/client.js,src/bridge.py,src/popup.ps1,src/a
 - `src/client.js`（Client）：输入框入口、浮动窗口、3D/画板 UI。
 - `src/bridge.py`：RDKit 2D→3D 转换（JSON lines over stdio）。
 - `src/popup.ps1`：WinForms + WebView2 独立系统窗口。
-- `src/assets/`：Ketcher 官方构建 + 包装页 + 3Dmol/jQuery。
+- `src/assets/`：Ketcher 3.21.0 多语言源码构建（`example` 工作区，含 zh-CN）+ 包装页 + 3Dmol/jQuery。
 - `src/rdkit/`、`src/wv2/`：预编译运行时，请勿手工修改；升级见下文。
 
 ## 升级第三方组件
 
-- **Ketcher**：从 [epam/ketcher releases](https://github.com/epam/ketcher/releases)
-  下载 `ketcher-standalone-<version>.zip`，替换 `src/assets/` 下 Ketcher 文件；
-  保留 `board.html` / `agent-popup.html` / `3d.html` 与
+- **Ketcher**：不要使用官方 release zip（仅英文、无中文界面）。按
+  `docs/COMPLIANCE.md` §3.2 的配方从 `epam/ketcher` 的对应 tag 源码构建
+  `example` 工作区（`KETCHER_MULTI_LANGUAGE_BUILD=true`，含 git-revision 回退、
+  `binaryWasm`、wasm 复制规则三处构建修复）；用构建产物替换 `src/assets/` 下
+  Ketcher 文件，保留 `board.html` / `agent-popup.html` / `3d.html` 与
   `jquery.min.js`、`3Dmol-min.js`（含其 LICENSE 文件）。
 - **RDKit**：`pip download rdkit==<ver> --only-binary :all:` 后解包替换
   `src/rdkit/`，并重新生成 `RECORD` 校验结果写入 COMPLIANCE。
-- 版本变更必须更新 README 徽章、THIRD_PARTY_LICENSES 与 COMPLIANCE。
+- 版本变更必须更新 README 徽章、THIRD_PARTY_LICENSES（含修改声明）与 COMPLIANCE。
 
 ## 许可证
 
